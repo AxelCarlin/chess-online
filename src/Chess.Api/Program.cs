@@ -1,3 +1,4 @@
+using Chess.Api.Endpoints;
 using Chess.Infrastructure;
 using Chess.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -24,11 +25,17 @@ app.MapGet("/health", async (ChessDbContext db, CancellationToken cancellationTo
             "WHERE table_schema = 'public' AND table_type = 'BASE TABLE'";
         var publicTables = Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
 
+        // Lectura real mediante EF Core contra PostgreSQL (base vacía, sin seeds).
+        var usuarios = await db.Usuarios.CountAsync(cancellationToken);
+        var partidas = await db.Partidas.CountAsync(cancellationToken);
+        var movimientos = await db.Movimientos.CountAsync(cancellationToken);
+
         return Results.Ok(new
         {
             status = "healthy",
             database = "reachable",
             publicTables,
+            efRead = new { usuarios, partidas, movimientos },
         });
     }
     catch (Exception ex)
@@ -39,5 +46,7 @@ app.MapGet("/health", async (ChessDbContext db, CancellationToken cancellationTo
             statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 });
+
+app.MapModelHealth();
 
 app.Run();
