@@ -1,6 +1,8 @@
 using System.Text;
 using Chess.Api.Auth;
 using Chess.Api.Endpoints;
+using Chess.Api.Hubs;
+using Chess.Api.Realtime;
 using Chess.Application.Abstractions;
 using Chess.Application.CasosDeUso.Emparejamiento;
 using Chess.Application.CasosDeUso.Partidas;
@@ -64,8 +66,61 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Secret!)),
         };
+
+        // SignalR (Fase 11): una conexión WebSocket desde el navegador no puede
+        // enviar cabeceras en el handshake, así que la convención estándar de
+        // ASP.NET Core es pasar el access token en el query string
+        // "access_token", únicamente para las rutas del hub. Es el mecanismo
+        // documentado oficialmente (no un esquema propio); el descriptor de
+        // autenticación y la validación del JWT son los mismos que en HTTP.
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = contexto =>
+            {
+                if (contexto.HttpContext.Request.Path.StartsWithSegments(ChessHub.Ruta))
+                {
+                    var token = contexto.Request.Query["access_token"].FirstOrDefault();
+                    if (!string.IsNullOrEmpty(token))
+                    {
+                        contexto.Token = token;
+                    }
+                }
+
+                return Task.CompletedTask;
+            },
+        };
     });
 builder.Services.AddAuthorization();
+
+// ---------- CORS (Fase 11) ----------
+// Configuración temporal: orígenes explícitos desde la sección "Cors" (por
+// defecto el servidor de desarrollo de Vite). Nunca se usa AllowAnyOrigin /
+// AllowAnyHeader / AllowAnyMethod.
+var cors = builder.Configuration.GetSection(CorsOptions.Seccion).Get<CorsOptions>() ?? new CorsOptions();
+builder.Services.AddCors(opciones =>
+{
+    opciones.AddPolicy(CorsOptions.NombrePolitica, politica =>
+    {
+        if (cors.OriginsPermitidos.Length == 0)
+        {
+            // Sin orígenes configurados: CORS denegado por defecto.
+            return;
+        }
+
+        politica
+            .WithOrigins(cors.OriginsPermitidos)
+            .WithMethods("GET", "POST")
+            .WithHeaders("Authorization", "Content-Type")
+            .AllowCredentials();
+    });
+});
+
+// ---------- SignalR e identidad en tiempo real (Fase 11) ----------
+builder.Services.AddSignalR();
+// Conexiones activas: estado del proceso en memoria, nunca persistido.
+builder.Services.AddSingleton<IRegistroConexionesActivas, RegistroConexionesActivas>();
+// Validación mínima para asociar una conexión a un grupo de partida.
+builder.Services.AddScoped<IParticipacionEnPartida, ParticipacionEnPartida>();
 
 // Identidad del usuario autenticado: se deriva del JWT, nunca del body/query.
 builder.Services.AddHttpContextAccessor();
@@ -73,6 +128,7 @@ builder.Services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
 
 var app = builder.Build();
 
+app.UseCors(CorsOptions.NombrePolitica);
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -119,6 +175,9 @@ app.MapGet("/health", async (ChessDbContext db, CancellationToken cancellationTo
 app.MapModelHealth();
 app.MapAuthEndpoints();
 app.MapMatchmakingEndpoints();
+
+// Endpoint de SignalR (Fase 11): /hubs/chess, protegido por el JWT del handshake.
+app.MapHub<ChessHub>(ChessHub.Ruta);
 
 app.Run();
 
