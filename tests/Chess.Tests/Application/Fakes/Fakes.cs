@@ -65,6 +65,11 @@ public sealed class FakePartidaRepository : IPartidaRepository
     public Task<PartidaDatos?> ObtenerPorIdAsync(int idPartida, CancellationToken ct = default) =>
         Task.FromResult(Partidas.FirstOrDefault(p => p.Id == idPartida));
 
+    /// <summary>Fake del bloqueo: en memoria no hay que esperar, se devuelve igual que la
+    /// consulta normal (la concurrencia real se valida en tests de integración).</summary>
+    public Task<PartidaDatos?> ObtenerPorIdConBloqueoAsync(int idPartida, CancellationToken ct = default) =>
+        Task.FromResult(Partidas.FirstOrDefault(p => p.Id == idPartida));
+
     public Task<int> AgregarAsync(PartidaDatos partida, CancellationToken ct = default)
     {
         var id = partida.Id == 0 ? _siguienteId++ : partida.Id;

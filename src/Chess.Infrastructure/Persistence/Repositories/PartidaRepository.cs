@@ -28,6 +28,23 @@ public sealed class PartidaRepository : IPartidaRepository
         return entidad is null ? null : APartidaDatos(entidad);
     }
 
+    public async Task<PartidaDatos?> ObtenerPorIdConBloqueoAsync(int idPartida, CancellationToken ct = default)
+    {
+        // SELECT … FOR UPDATE: bloqueo de la fila dentro de la transacción del
+        // llamador (mismo patrón que la Fase 10 en Emparejamiento). Dos
+        // movimientos simultáneos sobre la misma partida quedan serializados:
+        // el segundo espera aquí y, al despertar, lee la partida ya con el
+        // último movimiento persistido, por lo que no puede producir el mismo
+        // Numero.
+        var entidad = await _db.Partidas
+            .FromSqlInterpolated($"SELECT * FROM \"Partida\" WHERE \"Id\" = {idPartida} FOR UPDATE")
+            .AsNoTracking()
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+
+        return entidad is null ? null : APartidaDatos(entidad);
+    }
+
     public async Task<int> AgregarAsync(PartidaDatos partida, CancellationToken ct = default)
     {
         var entidad = new PartidaEntity

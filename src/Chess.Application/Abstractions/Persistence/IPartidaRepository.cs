@@ -9,6 +9,15 @@ public interface IPartidaRepository
 {
     Task<PartidaDatos?> ObtenerPorIdAsync(int idPartida, CancellationToken ct = default);
 
+    /// <summary>
+    /// Carga la partida **dentro de la transacción abierta** y bloquea la fila
+    /// con <c>SELECT … FOR UPDATE</c> (igual que el cruce de matchmaking en
+    /// Fase 10). Serializa las operaciones concurrentes sobre la partida: un
+    /// segundo intento espera el bloqueo y, al despertar, observa el estado ya
+    /// actualizado (turno, último FEN, finalización) antes de evaluarse.
+    /// </summary>
+    Task<PartidaDatos?> ObtenerPorIdConBloqueoAsync(int idPartida, CancellationToken ct = default);
+
     /// <summary>Crea la partida y devuelve el Id asignado.</summary>
     Task<int> AgregarAsync(PartidaDatos partida, CancellationToken ct = default);
 

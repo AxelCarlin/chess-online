@@ -90,9 +90,9 @@ public class IntegracionPartidasTests
             var resultado = await caso.EjecutarAsync(new RealizarMovimientoCommand(idPartida, idBlanco, "e2", "e4"));
 
             Assert.True(resultado.IsSuccess);
-            Assert.Equal(DespuesE4, resultado.Value!.Fen);
-            Assert.Equal(EstadoPartida.EnCurso, resultado.Value.Estado);
-            Assert.False(resultado.Value.Terminada);
+            Assert.Equal(DespuesE4, resultado.Value!.PartidaEstado.Fen);
+            Assert.Equal(EstadoPartida.EnCurso, resultado.Value.PartidaEstado.Estado);
+            Assert.False(resultado.Value.PartidaEstado.Terminada);
 
             var guardado = Assert.Single(await movimientos.ObtenerPorIdPartidaAsync(idPartida));
             Assert.Equal("e2e4", guardado.Notacion);
@@ -133,16 +133,16 @@ public class IntegracionPartidasTests
             var e5 = await caso.EjecutarAsync(new RealizarMovimientoCommand(idPartida, idNegro, "e7", "e5"));
             var g4 = await caso.EjecutarAsync(new RealizarMovimientoCommand(idPartida, idBlanco, "g2", "g4"));
             Assert.All(new[] { f3, e5, g4 }, r => Assert.True(r.IsSuccess));
-            Assert.Equal(EstadoPartida.EnCurso, g4.Value!.Estado);
+            Assert.Equal(EstadoPartida.EnCurso, g4.Value!.PartidaEstado.Estado);
 
             // 3.…Dh4#: el tablero decide fin de partida.
             var mate = await caso.EjecutarAsync(new RealizarMovimientoCommand(idPartida, idNegro, "d8", "h4"));
             Assert.True(mate.IsSuccess);
-            Assert.Equal(MatePastorFinal, mate.Value!.Fen);
-            Assert.True(mate.Value.Terminada);
-            Assert.Equal(EstadoPartida.Finalizada, mate.Value.Estado);
-            Assert.Equal(ResultadoPartida.VictoriaNegras, mate.Value.Resultado);
-            Assert.Equal(MotivoFinalizacionPartida.JaqueMate, mate.Value.Motivo);
+            Assert.Equal(MatePastorFinal, mate.Value!.PartidaEstado.Fen);
+            Assert.True(mate.Value.PartidaEstado.Terminada);
+            Assert.Equal(EstadoPartida.Finalizada, mate.Value.PartidaEstado.Estado);
+            Assert.Equal(ResultadoPartida.VictoriaNegras, mate.Value.PartidaEstado.Resultado);
+            Assert.Equal(MotivoFinalizacionPartida.JaqueMate, mate.Value.PartidaEstado.Motivo);
 
             // La partida quedó finalizada en la base con resultado y motivo.
             var partida = await partidas.ObtenerPorIdAsync(idPartida);
@@ -272,6 +272,57 @@ public class IntegracionPartidasTests
             await PruebasDatos.LimpiarAsync(db, idPartida, idsUsuarios: [idBlanco, idNegro], idsConfiguraciones: [idConfig]);
         }
     }
+
+    [Fact]
+    public async Task Dos_movimientos_concurrentes_no_duplican_numero_ni_corrompen()
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var (idPartida, idBlanco, idNegro, idConfig) = await PrepararPartidaAsync(scope);
+        try
+        {
+            // Dos contextos independientes intentan mover DOS jugadas distintas de
+            // las blancas (mismo turno) de forma simultánea: el bloqueo FOR UPDATE
+            // sobre Partida serializa el intento ganador y el otro falla limpio
+            // (turno incorrecto después de observar el tablero actualizado).
+            using var alcanceUno = _fixture.CrearScope();
+            using var alcanceDos = _fixture.CrearScope();
+
+            var intentoUno = CrearCasoMovimiento(alcanceUno, idBlanco);
+            var intentoDos = CrearCasoMovimiento(alcanceDos, idBlanco);
+
+            var r1 = intentoUno.EjecutarAsync(new RealizarMovimientoCommand(idPartida, idBlanco, "e2", "e4"));
+            var r2 = intentoDos.EjecutarAsync(new RealizarMovimientoCommand(idPartida, idBlanco, "e2", "e3"));
+            var resultados = await Task.WhenAll(r1, r2);
+
+            Assert.Single(resultados, r => r.IsSuccess);
+            var fracaso = resultados.Single(r => r.IsFailure);
+            Assert.Equal(ErrorCode.TurnoIncorrecto, fracaso.Error!.Value.Code);
+
+            var movimientos = await db.Movimientos.Where(m => m.IdPartida == idPartida).ToListAsync();
+            Assert.Single(movimientos);
+            Assert.Equal(1, movimientos[0].Numero);
+            Assert.Equal(idBlanco, movimientos[0].IdUsuario);
+
+            // La última posición persistida coherente con la partida (Fase 6).
+            var estado = await new ObtenerEstadoPartida(
+                scope.ServiceProvider.GetRequiredService<IPartidaRepository>(),
+                scope.ServiceProvider.GetRequiredService<IMovimientoRepository>())
+                .EjecutarAsync(new ObtenerEstadoPartidaCommand(idPartida, idNegro));
+            Assert.Equal(Color.Black, estado.Value!.Turno);
+            Assert.Equal(EstadoPartida.EnCurso, estado.Value!.Estado);
+        }
+        finally
+        {
+            await PruebasDatos.LimpiarAsync(db, idPartida, idsUsuarios: [idBlanco, idNegro], idsConfiguraciones: [idConfig]);
+        }
+    }
+
+    private static RealizarMovimiento CrearCasoMovimiento(IServiceScope alcance, int idUsuario) =>
+        new(
+            alcance.ServiceProvider.GetRequiredService<IPartidaRepository>(),
+            alcance.ServiceProvider.GetRequiredService<IMovimientoRepository>(),
+            alcance.ServiceProvider.GetRequiredService<ITransaccionBaseDatos>());
 
     private static async Task<(int IdPartida, int IdBlanco, int IdNegro, int IdConfiguracion)>
         PrepararPartidaAsync(IServiceScope scope)

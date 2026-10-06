@@ -2,6 +2,7 @@ using Chess.Application.Abstractions.Persistence;
 using Chess.Application.Catalogos;
 using Chess.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Chess.Infrastructure.Persistence.Repositories;
 
@@ -72,8 +73,23 @@ public sealed class MovimientoRepository : IMovimientoRepository
         };
 
         _db.Movimientos.Add(entidad);
-        await _db.SaveChangesAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await _db.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+        catch (DbUpdateException ex) when (EsConflictoDeNumero(ex))
+        {
+            // Defense-in-depth: la serialización FOR UPDATE de la pieza evita
+            // llegar aquí, pero la restricción única (IdPartida, Numero) es la
+            // última línea; si se violó, es un conflicto de concurrencia.
+            throw new ConflictoConcurrenciaException(
+                "La persistencia del movimiento colisionó por concurrencia (mismo número en la partida).", ex);
+        }
     }
+
+    private static bool EsConflictoDeNumero(DbUpdateException ex) =>
+        ex.InnerException is PostgresException { SqlState: "23505" }
+        && (ex.InnerException as PostgresException)?.ConstraintName?.StartsWith("Movimiento_IdPartida_Numero", StringComparison.Ordinal) == true;
 
     private static MovimientoDatos AMovimientoDatos(MovimientoEntity e) =>
         new(

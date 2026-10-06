@@ -42,6 +42,13 @@ public enum ErrorCode
 
     /// <summary>Los parámetros de partida solicitados no existen en los catálogos.</summary>
     ParametrosPartidaInvalidos,
+
+    // ── Etapa online (Fase 12) ───────────────────────────────────────────
+    /// <summary>Conflicto detectado al persistir por concurrencia (p. ej. violación del índice (IdPartida, Numero)).</summary>
+    ConflictoConcurrencia,
+
+    /// <summary>Petición de movimiento mal formada (origen/destino/promoción no cogniibles).</summary>
+    MovimientoMalFormado,
 }
 
 /// <summary>Error de aplicación: código + mensaje legible.</summary>

@@ -1,5 +1,8 @@
 using Chess.Api.Auth;
 using Chess.Api.Realtime;
+using Chess.Application.CasosDeUso.Partidas;
+using Chess.Application.Contracts;
+using Chess.Domain;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
@@ -11,8 +14,9 @@ namespace Chess.Api.Hubs;
 /// <c>OnMessageReceived</c> para el <c>access_token</c>), nunca de parámetros
 /// que envíe el cliente.
 ///
-/// Fase 11: solo infraestructura. No contiene reglas de negocio ni lógica de
-/// partida; esas viven en Chess.Application (casos de uso) y Chess.Domain.
+/// Fase 12: flujo de partida (entrar a una partida del participante, mover con
+/// validación en Chess.Application, notificación por grupo). Sin reglas de
+/// negocio ni persistencia dentro del hub.
 /// </summary>
 [Authorize]
 public sealed class ChessHub : Hub
@@ -25,11 +29,19 @@ public sealed class ChessHub : Hub
 
     private readonly IRegistroConexionesActivas _registro;
     private readonly IParticipacionEnPartida _participacion;
+    private readonly RealizarMovimiento _realizarMovimiento;
+    private readonly ObtenerEstadoPartida _obtenerEstado;
 
-    public ChessHub(IRegistroConexionesActivas registro, IParticipacionEnPartida participacion)
+    public ChessHub(
+        IRegistroConexionesActivas registro,
+        IParticipacionEnPartida participacion,
+        RealizarMovimiento realizarMovimiento,
+        ObtenerEstadoPartida obtenerEstado)
     {
         _registro = registro;
         _participacion = participacion;
+        _realizarMovimiento = realizarMovimiento;
+        _obtenerEstado = obtenerEstado;
     }
 
     public sealed record RespuestaPing(int IdUsuario, string ConnectionId, IReadOnlyList<string> Grupos);
@@ -107,4 +119,156 @@ public sealed class ChessHub : Hub
 
         return new RespuestaGrupo(true, null, grupo);
     }
+
+    /// <summary>
+    /// Fase 12: entrar a una partida. Comprueba partida existente y participación
+    /// (vía <see cref="ObtenerEstadoPartida"/>), añade la conexión al grupo
+    /// <c>partida:{idPartida}</c> y devuelve el estado actual del motor (sin
+    /// construirse desde el cliente).
+    /// </summary>
+    public async Task<RespuestaEntradaPartida> UnirseAPartidaAsync(int idPartida)
+    {
+        var idUsuario = Context.User!.ObtenerIdUsuario();
+        if (idUsuario is null)
+        {
+            return new RespuestaEntradaPartida(false, "Identidad no disponible.", null);
+        }
+
+        var estado = await _obtenerEstado.EjecutarAsync(new ObtenerEstadoPartidaCommand(idPartida, idUsuario.Value)).ConfigureAwait(false);
+        if (estado.IsFailure)
+        {
+            return new RespuestaEntradaPartida(false, estado.Error!.Value.Message, null);
+        }
+
+        var grupo = NombreGrupoPartida(idPartida);
+        _registro.AgregarAGrupo(Context.ConnectionId, grupo);
+        await Groups.AddToGroupAsync(Context.ConnectionId, grupo, CancellationToken.None).ConfigureAwait(false);
+
+        return new RespuestaEntradaPartida(true, null, PartidaEstadoRespuesta.Desde(estado.Value!));
+    }
+
+    /// <summary>
+    /// Fase 12: aplica una jugada. El servidor determina el estado real: nunca
+    /// se aceptan IdUsuario, bando, FEN o resultado en la petición; solo origen,
+    /// destino (y promoción). Éxito → notifica al grupo <c>partida:{id}</c> y
+    /// devuelve el evento; error de negocio → respuesta <c>Exito=false</c> sin
+    /// evento. La transacción ya confirmó antes de notificar.
+    /// </summary>
+    public async Task<RespuestaMovimiento> RealizarMovimientoAsync(MoverPiezaSolicitud solicitud)
+    {
+        var idUsuario = Context.User!.ObtenerIdUsuario();
+        if (idUsuario is null)
+        {
+            return new RespuestaMovimiento(false, "Identidad no disponible.", "UsuarioNoAutenticado", null);
+        }
+
+        if (solicitud.IdPartida <= 0 || string.IsNullOrWhiteSpace(solicitud.Origen) || string.IsNullOrWhiteSpace(solicitud.Destino))
+        {
+            return new RespuestaMovimiento(false, "La solicitud de movimiento está mal formada.", "MovimientoMalFormado", null);
+        }
+
+        PieceType? promocion = null;
+        if (!string.IsNullOrWhiteSpace(solicitud.Promocion))
+        {
+            // Parseo tolerante de entrada ("queen", "Queen"…); si no es una pieza válida, error.
+            var canonico = solicitud.Promocion!.Trim().ToLowerInvariant() switch
+            {
+                "q" or "queen" or "reina" => PieceType.Queen,
+                "r" or "rook" or "torre" => PieceType.Rook,
+                "b" or "bishop" or "alfil" => PieceType.Bishop,
+                "n" or "knight" or "caballo" => PieceType.Knight,
+                _ => (PieceType?)null,
+            };
+            if (canonico is null)
+            {
+                return new RespuestaMovimiento(false, "La pieza de promoción no es válida (queen/reina, rook/torre, bishop/alfil, knight/caballo).", "MovimientoMalFormado", null);
+            }
+
+            promocion = canonico;
+        }
+
+        var resultado = await _realizarMovimiento.EjecutarAsync(
+            new RealizarMovimientoCommand(solicitud.IdPartida, idUsuario.Value, solicitud.Origen, solicitud.Destino, promocion)).ConfigureAwait(false);
+
+        if (resultado.IsFailure)
+        {
+            return new RespuestaMovimiento(false, resultado.Error!.Value.Message, resultado.Error!.Value.Code.ToString(), null);
+        }
+
+        var dto = resultado.Value!.PartidaEstado;
+        var aplicado = resultado.Value!.MovimientoAplicado;
+        var evento = new MovimientoAplicadoEvento(
+            IdPartida: dto.IdPartida,
+            Numero: aplicado.Numero,
+            Notacion: aplicado.Notacion,
+            IdUsuario: idUsuario.Value,
+            Color: aplicado.Color.ToString(),
+            Fen: dto.Fen,
+            Estado: dto.Estado.ToString(),
+            Resultado: dto.Resultado?.ToString(),
+            MotivoFinalizacion: dto.Motivo?.ToString(),
+            Turno: dto.Turno.ToString());
+
+        // Solo después de confirmar la transacción PostgreSQL se notifica al grupo.
+        var grupo = NombreGrupoPartida(dto.IdPartida);
+        await Clients.Group(grupo).SendAsync("MovimientoAplicado", evento, CancellationToken.None).ConfigureAwait(false);
+
+        return new RespuestaMovimiento(true, null, null, evento);
+    }
+
+    // ── Contratos expuestos al cliente SignalR (Fase 12) ─────────────────
+
+    public sealed record MoverPiezaSolicitud(int IdPartida, string Origen, string Destino, string? Promocion = null);
+
+    public sealed record RespuestaEntradaPartida(bool Exito, string? Error, PartidaEstadoRespuesta? Estado);
+
+    public sealed record RespuestaMovimiento(bool Exito, string? Error, string? CodigoError, MovimientoAplicadoEvento? Evento);
+
+    /// <summary>Evento estable que reciben los clientes del grupo <c>partida:{id}</c>.</summary>
+    public sealed record MovimientoAplicadoEvento(
+        int IdPartida,
+        int Numero,
+        string Notacion,
+        int IdUsuario,
+        string Color,
+        string Fen,
+        string Estado,
+        string? Resultado,
+        string? MotivoFinalizacion,
+        string Turno);
+}
+
+/// <summary>
+/// Estado de partida en cliente: enums como cadenas (igual que la Fase 10),
+/// sin entidades EF. Construida desde el mismo <see cref="PartidaEstadoDto"/>
+/// del caso de uso, solo reorganiza.
+/// </summary>
+public sealed record PartidaEstadoRespuesta(
+    int IdPartida,
+    string Codigo,
+    string Estado,
+    string? Resultado,
+    string? MotivoFinalizacion,
+    string? ColorDelUsuario,
+    string Turno,
+    string Fen,
+    int HalfmoveClock,
+    int FullmoveNumber,
+    bool EsJaque,
+    bool Terminada)
+{
+    public static PartidaEstadoRespuesta Desde(PartidaEstadoDto dto) =>
+        new(
+            dto.IdPartida,
+            dto.Codigo,
+            dto.Estado.ToString(),
+            dto.Resultado?.ToString(),
+            dto.Motivo?.ToString(),
+            dto.ColorDelUsuario?.ToString(),
+            dto.Turno.ToString(),
+            dto.Fen,
+            dto.HalfmoveClock,
+            dto.FullmoveNumber,
+            dto.EsJaque,
+            dto.Terminada);
 }

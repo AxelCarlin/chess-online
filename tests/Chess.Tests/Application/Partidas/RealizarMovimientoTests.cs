@@ -23,7 +23,7 @@ public class RealizarMovimientoTests
 
     private static RealizarMovimiento CrearCaso(
         FakePartidaRepository partidas,
-        FakeMovimientoRepository? movimientos = null,
+        IMovimientoRepository? movimientos = null,
         ITransaccionBaseDatos? transacciones = null) =>
         new(partidas, movimientos ?? new FakeMovimientoRepository(), transacciones ?? new FakeTransaccionBaseDatos());
 
@@ -40,10 +40,10 @@ public class RealizarMovimientoTests
         var resultado = await caso.EjecutarAsync(new RealizarMovimientoCommand(1, 2, "e2", "e4"));
 
         Assert.True(resultado.IsSuccess);
-        Assert.Equal(DespuesE4, resultado.Value!.Fen);
-        Assert.Equal(Color.Black, resultado.Value.Turno);
-        Assert.Equal(EstadoPartida.EnCurso, resultado.Value.Estado);
-        Assert.False(resultado.Value.Terminada);
+        Assert.Equal(DespuesE4, resultado.Value!.PartidaEstado.Fen);
+        Assert.Equal(Color.Black, resultado.Value.PartidaEstado.Turno);
+        Assert.Equal(EstadoPartida.EnCurso, resultado.Value.PartidaEstado.Estado);
+        Assert.False(resultado.Value.PartidaEstado.Terminada);
 
         var persistido = Assert.Single(movimientos.Movimientos);
         Assert.Equal(1, persistido.Numero);
@@ -171,11 +171,11 @@ public class RealizarMovimientoTests
         var resultado = await caso.EjecutarAsync(new RealizarMovimientoCommand(1, 3, "d8", "h4"));
 
         Assert.True(resultado.IsSuccess);
-        Assert.Equal(MatePastorFinal, resultado.Value!.Fen);
-        Assert.True(resultado.Value.Terminada);
-        Assert.Equal(EstadoPartida.Finalizada, resultado.Value.Estado);
-        Assert.Equal(ResultadoPartida.VictoriaNegras, resultado.Value.Resultado);
-        Assert.Equal(MotivoFinalizacionPartida.JaqueMate, resultado.Value.Motivo);
+        Assert.Equal(MatePastorFinal, resultado.Value!.PartidaEstado.Fen);
+        Assert.True(resultado.Value.PartidaEstado.Terminada);
+        Assert.Equal(EstadoPartida.Finalizada, resultado.Value.PartidaEstado.Estado);
+        Assert.Equal(ResultadoPartida.VictoriaNegras, resultado.Value.PartidaEstado.Resultado);
+        Assert.Equal(MotivoFinalizacionPartida.JaqueMate, resultado.Value.PartidaEstado.Motivo);
 
         var guardada = Assert.Single(partidas.Partidas);
         Assert.Equal(EstadoPartida.Finalizada, guardada.Estado);
@@ -201,11 +201,104 @@ public class RealizarMovimientoTests
             new RealizarMovimientoCommand(1, 2, "d7", "d8", PieceType.Queen));
 
         Assert.True(resultado.IsSuccess);
-        Assert.Equal(PromocionFinal, resultado.Value!.Fen);
+        Assert.Equal(PromocionFinal, resultado.Value!.PartidaEstado.Fen);
 
         var promocion = Assert.Single(movimientos.Movimientos, m => m.Numero == 2);
         Assert.Equal(TipoMovimiento.Promocion, promocion.TipoMovimiento);
         Assert.Equal(PieceType.Queen, promocion.Promocion);
         Assert.Equal("d7d8q", promocion.Notacion);
+    }
+
+    [Fact]
+    public async Task Enroque_se_persiste_con_tipo_movimiento_enroque()
+    {
+        var partidas = new FakePartidaRepository()
+            .ConPartida(DatosPartida.EnCurso(1))
+            .ConParticipante(1, 2, Color.White)
+            .ConParticipante(1, 3, Color.Black);
+        // Posición con enroque disponible para las blancas.
+        const string PreviaEnroque = "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1";
+        var movimientos = new FakeMovimientoRepository().ConMovimiento(1, 1, "minuto", PreviaEnroque, Color.Black);
+        var caso = CrearCaso(partidas, movimientos);
+
+        var resultado = await caso.EjecutarAsync(new RealizarMovimientoCommand(1, 2, "e1", "g1"));
+
+        Assert.True(resultado.IsSuccess);
+        var enroque = Assert.Single(movimientos.Movimientos, m => m.Numero == 2);
+        Assert.Equal(TipoMovimiento.Enroque, enroque.TipoMovimiento);
+        Assert.Equal("e1g1", enroque.Notacion);
+        Assert.Equal(resultado.Value!.PartidaEstado.Fen, enroque.Fen);
+    }
+
+    [Fact]
+    public async Task Captura_al_paso_se_persiste_con_tipo_captura_al_paso()
+    {
+        var partidas = new FakePartidaRepository()
+            .ConPartida(DatosPartida.EnCurso(1))
+            .ConParticipante(1, 2, Color.White)
+            .ConParticipante(1, 3, Color.Black);
+        // Tras ...d7-d5, las blancas pueden comer al paso en d6.
+        const string PreviaPaso = "rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2";
+        var movimientos = new FakeMovimientoRepository().ConMovimiento(1, 1, "d7d5", PreviaPaso, Color.Black);
+        var caso = CrearCaso(partidas, movimientos);
+
+        var resultado = await caso.EjecutarAsync(new RealizarMovimientoCommand(1, 2, "e5", "d6"));
+
+        Assert.True(resultado.IsSuccess);
+        var paso = Assert.Single(movimientos.Movimientos, m => m.Numero == 2);
+        Assert.Equal(TipoMovimiento.CapturaAlPaso, paso.TipoMovimiento);
+        Assert.Equal("e5d6", paso.Notacion);
+    }
+
+    [Fact]
+    public async Task Ahogado_finaliza_la_partida_con_tablas_y_motivo_tablas()
+    {
+        var partidas = new FakePartidaRepository()
+            .ConPartida(DatosPartida.EnCurso(1))
+            .ConParticipante(1, 2, Color.White)
+            .ConParticipante(1, 3, Color.Black);
+        // Blancas mueven Qg2-g6 y dejan a las negras ahogadas.
+        const string PreviaAhogado = "7k/5K2/8/8/8/8/6Q1/8 w - - 0 1";
+        var movimientos = new FakeMovimientoRepository().ConMovimiento(1, 1, "x1", PreviaAhogado, Color.Black);
+        var caso = CrearCaso(partidas, movimientos);
+
+        var resultado = await caso.EjecutarAsync(new RealizarMovimientoCommand(1, 2, "g2", "g6"));
+
+        Assert.True(resultado.IsSuccess);
+        Assert.True(resultado.Value!.PartidaEstado.Terminada);
+        Assert.Equal(EstadoPartida.Finalizada, resultado.Value.PartidaEstado.Estado);
+        Assert.Equal(ResultadoPartida.Tablas, resultado.Value.PartidaEstado.Resultado);
+        Assert.Equal(MotivoFinalizacionPartida.Tablas, resultado.Value.PartidaEstado.Motivo);
+    }
+
+    [Fact]
+    public async Task Conflicto_de_concurrencia_se_mapea_a_resultado_de_negocio()
+    {
+        var partidas = new FakePartidaRepository()
+            .ConPartida(DatosPartida.EnCurso(1))
+            .ConParticipante(1, 2, Color.White)
+            .ConParticipante(1, 3, Color.Black);
+        var caso = CrearCaso(partidas, new MovimientoRepositoryFallaConflicto());
+
+        var resultado = await caso.EjecutarAsync(new RealizarMovimientoCommand(1, 2, "e2", "e4"));
+
+        Assert.True(resultado.IsFailure);
+        Assert.Equal(ErrorCode.ConflictoConcurrencia, resultado.Error!.Value.Code);
+    }
+
+    /// <summary>IMovimientoRepository que falla con <see cref="ConflictoConcurrenciaException"/>.</summary>
+    private sealed class MovimientoRepositoryFallaConflicto : IMovimientoRepository
+    {
+        public Task<MovimientoDatos?> ObtenerUltimoAsync(int idPartida, CancellationToken ct = default) =>
+            Task.FromResult<MovimientoDatos?>(null);
+
+        public Task<List<MovimientoDatos>> ObtenerPorIdPartidaAsync(int idPartida, CancellationToken ct = default) =>
+            Task.FromResult(new List<MovimientoDatos>());
+
+        public Task<MovimientoDatos?> ObtenerPorNumeroAsync(int idPartida, int numero, CancellationToken ct = default) =>
+            Task.FromResult<MovimientoDatos?>(null);
+
+        public Task AgregarAsync(MovimientoDatos movimiento, CancellationToken ct = default) =>
+            throw new ConflictoConcurrenciaException("Colisión simulada de número.");
     }
 }
