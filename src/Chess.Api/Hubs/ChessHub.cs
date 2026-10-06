@@ -197,6 +197,50 @@ public sealed class ChessHub : Hub
 
         var dto = resultado.Value!.PartidaEstado;
         var aplicado = resultado.Value!.MovimientoAplicado;
+
+        if (aplicado is null)
+        {
+            // Protocolo Fase 13: el clock de la partida expiró — la "jugada" en
+            // cuestión no se aplicó; la propia partida acabó de forma atómica
+            // dentro del caso de uso y lo comunica el grupo fuera de respuesta:
+            if (dto.Motivo is Chess.Application.Catalogos.MotivoFinalizacionPartida.TiempoAgotado)
+            {
+                var eventoAgotado = new RelojAgotadoEvento(
+                    dto.IdPartida,
+                    dto.Estado.ToString(),
+                    dto.Resultado?.ToString(),
+                    dto.Motivo?.ToString(),
+                    ColorQuePerdioTiempo(dto.Resultado),
+                    dto.Fen,
+                    DateTime.UtcNow);
+
+                await Clients.Group(NombreGrupoPartida(dto.IdPartida))
+                    .SendAsync("RelojAgotado", eventoAgotado, CancellationToken.None)
+                    .ConfigureAwait(false);
+
+                if (dto.Reloj is not null)
+                {
+                    var eventoRelojEst = new EstadoRelojActualizadoEvento(
+                        dto.IdPartida,
+                        dto.Reloj.TiempoBlancoRestante,
+                        dto.Reloj.TiempoNegroRestante,
+                        dto.Reloj.ColorActivo,
+                        dto.Estado.ToString(),
+                        dto.Resultado?.ToString(),
+                        dto.Reloj.FechaServidor);
+
+                    await Clients.Group(NombreGrupoPartida(dto.IdPartida))
+                        .SendAsync("EstadoRelojActualizado", eventoRelojEst, CancellationToken.None)
+                        .ConfigureAwait(false);
+                }
+
+                return new RespuestaMovimiento(false, "El tiempo del jugador activo se agotó: la partida terminó.", "TiempoAgotado", null);
+            }
+
+            // Sin jugada y sin timeout: caso de negocio inesperado.
+            return new RespuestaMovimiento(false, "La partida no admitió la jugada.", "SinMovimiento", null);
+        }
+
         var evento = new MovimientoAplicadoEvento(
             IdPartida: dto.IdPartida,
             Numero: aplicado.Numero,
@@ -212,6 +256,21 @@ public sealed class ChessHub : Hub
         // Solo después de confirmar la transacción PostgreSQL se notifica al grupo.
         var grupo = NombreGrupoPartida(dto.IdPartida);
         await Clients.Group(grupo).SendAsync("MovimientoAplicado", evento, CancellationToken.None).ConfigureAwait(false);
+
+        EstadoRelojActualizadoEvento? eventoReloj = null;
+        if (dto.Reloj is not null)
+        {
+            eventoReloj = new EstadoRelojActualizadoEvento(
+                dto.IdPartida,
+                dto.Reloj.TiempoBlancoRestante,
+                dto.Reloj.TiempoNegroRestante,
+                dto.Reloj.ColorActivo,
+                dto.Estado.ToString(),
+                dto.Resultado?.ToString(),
+                dto.Reloj.FechaServidor);
+
+            await Clients.Group(grupo).SendAsync("EstadoRelojActualizado", eventoReloj, CancellationToken.None).ConfigureAwait(false);
+        }
 
         return new RespuestaMovimiento(true, null, null, evento);
     }
@@ -236,12 +295,40 @@ public sealed class ChessHub : Hub
         string? Resultado,
         string? MotivoFinalizacion,
         string Turno);
+
+    /// <summary>Estado del reloj al momento de un cambio (movimiento/timeout).</summary>
+    public sealed record EstadoRelojActualizadoEvento(
+        int IdPartida,
+        int TiempoBlancoRestante,
+        int TiempoNegroRestante,
+        string? ColorActivo,
+        string Estado,
+        string? Resultado,
+        DateTime FechaServidor);
+
+    /// <summary>La partida terminó por agotamiento del tiempo del bando <see cref="ColorPerdedorPorTiempo"/>.</summary>
+    public sealed record RelojAgotadoEvento(
+        int IdPartida,
+        string Estado,
+        string? Resultado,
+        string? MotivoFinalizacion,
+        string ColorPerdedorPorTiempo,
+        string Fen,
+        DateTime FechaServidor);
+
+    /// <summary>Util: bando cuyo tiempo se agotó derivada del resultado.</summary>
+    public static string ColorQuePerdioTiempo(Chess.Application.Catalogos.ResultadoPartida? resultado) =>
+        resultado == Chess.Application.Catalogos.ResultadoPartida.VictoriaBlancas
+            ? "Black"
+            : resultado == Chess.Application.Catalogos.ResultadoPartida.VictoriaNegras
+                ? "White"
+                : "N/A";
 }
 
 /// <summary>
 /// Estado de partida en cliente: enums como cadenas (igual que la Fase 10),
 /// sin entidades EF. Construida desde el mismo <see cref="PartidaEstadoDto"/>
-/// del caso de uso, solo reorganiza.
+/// del caso de uso, solo reorganiza, con reloj si existe.
 /// </summary>
 public sealed record PartidaEstadoRespuesta(
     int IdPartida,
@@ -255,7 +342,8 @@ public sealed record PartidaEstadoRespuesta(
     int HalfmoveClock,
     int FullmoveNumber,
     bool EsJaque,
-    bool Terminada)
+    bool Terminada,
+    EstadoRelojRespuesta? Reloj = null)
 {
     public static PartidaEstadoRespuesta Desde(PartidaEstadoDto dto) =>
         new(
@@ -270,5 +358,19 @@ public sealed record PartidaEstadoRespuesta(
             dto.HalfmoveClock,
             dto.FullmoveNumber,
             dto.EsJaque,
-            dto.Terminada);
+            dto.Terminada,
+            dto.Reloj is null
+                ? null
+                : new EstadoRelojRespuesta(
+                    dto.Reloj.TiempoBlancoRestante,
+                    dto.Reloj.TiempoNegroRestante,
+                    dto.Reloj.ColorActivo,
+                    dto.Reloj.FechaServidor));
 }
+
+/// <summary>Estado del reloj proyectado para el cliente.</summary>
+public sealed record EstadoRelojRespuesta(
+    int TiempoBlancoRestante,
+    int TiempoNegroRestante,
+    string? ColorActivo,
+    DateTime FechaServidor);

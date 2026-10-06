@@ -36,6 +36,14 @@ public enum EstadoSolicitudEmparejamiento
 }
 
 /// <summary>Clasificación de una jugada para la tabla Movimiento.TipoMovimiento.</summary>
+/// <summary>Eventos del control de tiempo (IDs coherentes con seed.sql, tabla TipoEventoReloj).</summary>
+public enum TipoEventoReloj
+{
+    Iniciado = 1,
+    Pausado = 2,
+    TiempoAgotado = 3,
+}
+
 public enum TipoMovimiento
 {
     Normal = 1,

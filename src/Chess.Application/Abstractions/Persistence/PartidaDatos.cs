@@ -22,3 +22,13 @@ public sealed record ParticipantePartidaDatos(int IdPartida, int IdUsuario, Colo
 
 /// <summary>Partida + color con que participa un usuario (historial).</summary>
 public sealed record ParticipacionPartidaDatos(PartidaDatos Partida, Color Color);
+
+/// <summary>
+/// Configuración de partida (tiempo/modalidad del reloj) leída para sembrar el
+/// reloj con los tiempos correctos. Todos los tiempos en <b>segundos</b>.
+/// </summary>
+public sealed record ConfiguracionPartidaDatos(
+    int Id,
+    int TiempoInicial,
+    int Incremento,
+    int IdModalidadTiempo);

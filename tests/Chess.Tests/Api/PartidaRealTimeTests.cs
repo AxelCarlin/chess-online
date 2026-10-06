@@ -33,6 +33,12 @@ public sealed class PartidaRealTimeTests : IClassFixture<ApiPruebaFactory>
 
     // ── DTO locales reflejando los contratos del hub (Fase 12) ──────────
 
+    public sealed record EstadoRelojRespuesta(
+        int TiempoBlancoRestante,
+        int TiempoNegroRestante,
+        string? ColorActivo,
+        DateTime FechaServidor);
+
     public sealed record EstadoRespuesta(
         int IdPartida,
         string Codigo,
@@ -45,9 +51,28 @@ public sealed class PartidaRealTimeTests : IClassFixture<ApiPruebaFactory>
         int HalfmoveClock,
         int FullmoveNumber,
         bool EsJaque,
-        bool Terminada);
+        bool Terminada,
+        EstadoRelojRespuesta? Reloj = null);
 
     public sealed record EntradaPartida(bool Exito, string? Error, EstadoRespuesta? Estado);
+
+    public sealed record EstadoRelojActualizadoEvento(
+        int IdPartida,
+        int TiempoBlancoRestante,
+        int TiempoNegroRestante,
+        string? ColorActivo,
+        string Estado,
+        string? Resultado,
+        DateTime FechaServidor);
+
+    public sealed record RelojAgotadoEvento(
+        int IdPartida,
+        string Estado,
+        string? Resultado,
+        string? MotivoFinalizacion,
+        string ColorPerdedorPorTiempo,
+        string Fen,
+        DateTime FechaServidor);
 
     public sealed record RespuestaMovimiento(bool Exito, string? Error, string? CodigoError, EventoMovimiento? Evento);
 
@@ -110,9 +135,9 @@ public sealed class PartidaRealTimeTests : IClassFixture<ApiPruebaFactory>
 
     /// <summary>Crea partida real A↔B con A blancas (A solicita primero en matchmaking).</summary>
     private async Task<(int idPartida, List<int> idsSolicitudes, int idConfig)>
-        CrearPartidaAsync(HttpClient cliente, string tokenA, string tokenB)
+        CrearPartidaAsync(HttpClient cliente, string tokenA, string tokenB, int tiempoInicial = 600, int incremento = 0)
     {
-        var idConfig = await CrearConfiguracionAsync();
+        var idConfig = await CrearConfiguracionAsync(tiempoInicial, incremento);
         var cuerpo = new { idTipoPartida = 1, idModalidadPartida = 1, idConfiguracionPartida = idConfig };
 
         var respA = await cliente.SendAsync(new HttpRequestMessage(HttpMethod.Post, "/api/matchmaking/request")
@@ -135,11 +160,11 @@ public sealed class PartidaRealTimeTests : IClassFixture<ApiPruebaFactory>
         return (idPartida, [idSolicitudA, idSolicitudB], idConfig);
     }
 
-    private async Task<int> CrearConfiguracionAsync()
+    private async Task<int> CrearConfiguracionAsync(int tiempoInicial = 600, int incremento = 0)
     {
         using var scope = _fabrica.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
-        return await PruebasDatos.CrearConfiguracionAsync(db);
+        return await PruebasDatos.CrearConfiguracionAsync(db, tiempoInicial, incremento);
     }
 
     private async Task LimpiarAsync(int? idPartida, IReadOnlyCollection<string> correos, IEnumerable<int> idsSolicitudes, IEnumerable<int> idsConfiguraciones)
@@ -429,6 +454,256 @@ public sealed class PartidaRealTimeTests : IClassFixture<ApiPruebaFactory>
         }
         finally
         {
+            foreach (var c in conexiones) { await c.DisposeAsync(); }
+            await LimpiarAsync(idPartida, [correoA, correoB], solicitudes, [config]);
+        }
+    }
+
+    [Fact]
+    public async Task Entrada_a_partida_incluye_estado_del_reloj()
+    {
+        var correoA = CorreoUnico();
+        var correoB = CorreoUnico();
+        using var cliente = _fabrica.CreateClient();
+        int? idPartida = null;
+        List<int> solicitudes = [];
+        int config = 0;
+        HubConnection? cA = null;
+        try
+        {
+            var (_, tokenA) = await RegistrarYAutenticarAsync(cliente, correoA);
+            var (_, tokenB) = await RegistrarYAutenticarAsync(cliente, correoB);
+            (idPartida, solicitudes, config) = await CrearPartidaAsync(cliente, tokenA, tokenB);
+
+            cA = await ConectarYEntrarAsync(tokenA, idPartida.Value);
+            var entrada = await cA.InvokeAsync<EntradaPartida>("UnirseAPartidaAsync", idPartida.Value);
+
+            Assert.True(entrada.Exito);
+            Assert.NotNull(entrada.Estado);
+            Assert.NotNull(entrada.Estado!.Reloj);
+            Assert.Equal(600, entrada.Estado.Reloj!.TiempoBlancoRestante);
+            Assert.Equal(600, entrada.Estado.Reloj.TiempoNegroRestante);
+            Assert.Equal("White", entrada.Estado.Reloj.ColorActivo);
+        }
+        finally
+        {
+            if (cA is not null) { await cA.DisposeAsync(); }
+            await LimpiarAsync(idPartida, [correoA, correoB], solicitudes, [config]);
+        }
+    }
+
+    [Fact]
+    public async Task Movimiento_emite_EstadoRelojActualizado_a_ambos_jugadores()
+    {
+        var correoA = CorreoUnico();
+        var correoB = CorreoUnico();
+        using var cliente = _fabrica.CreateClient();
+        int? idPartida = null;
+        List<int> solicitudes = [];
+        int config = 0;
+        var conexiones = new List<HubConnection>();
+        try
+        {
+            var (_, tokenA) = await RegistrarYAutenticarAsync(cliente, correoA);
+            var (_, tokenB) = await RegistrarYAutenticarAsync(cliente, correoB);
+            (idPartida, solicitudes, config) = await CrearPartidaAsync(cliente, tokenA, tokenB);
+
+            var cA = await ConectarYEntrarAsync(tokenA, idPartida.Value);
+            var cB = await ConectarYEntrarAsync(tokenB, idPartida.Value);
+            conexiones.AddRange([cA, cB]);
+
+            await cA.InvokeAsync<EntradaPartida>("UnirseAPartidaAsync", idPartida.Value);
+            await cB.InvokeAsync<EntradaPartida>("UnirseAPartidaAsync", idPartida.Value);
+
+            EstadoRelojActualizadoEvento? relojA = null;
+            EstadoRelojActualizadoEvento? relojB = null;
+            cA.On<EstadoRelojActualizadoEvento>("EstadoRelojActualizado", e => relojA = e);
+            cB.On<EstadoRelojActualizadoEvento>("EstadoRelojActualizado", e => relojB = e);
+
+            var resp = await cA.InvokeAsync<RespuestaMovimiento>("RealizarMovimientoAsync",
+                new { idPartida = idPartida.Value, origen = "e2", destino = "e4", promocion = (string?)null });
+
+            Assert.True(resp.Exito);
+            await EsperarHastaAsync(() => relojA is not null && relojB is not null);
+
+            Assert.Equal(idPartida.Value, relojA!.IdPartida);
+            Assert.Equal("Black", relojA.ColorActivo);
+            Assert.Equal("Black", relojB!.ColorActivo);
+        }
+        finally
+        {
+            foreach (var c in conexiones) { await c.DisposeAsync(); }
+            await LimpiarAsync(idPartida, [correoA, correoB], solicitudes, [config]);
+        }
+    }
+
+    [Fact]
+    public async Task Movimiento_con_tiempo_agotado_emite_RelojAgotado_a_ambos_jugadores()
+    {
+        var correoA = CorreoUnico();
+        var correoB = CorreoUnico();
+        using var cliente = _fabrica.CreateClient();
+        int? idPartida = null;
+        List<int> solicitudes = [];
+        int config = 0;
+        var conexiones = new List<HubConnection>();
+        try
+        {
+            var (_, tokenA) = await RegistrarYAutenticarAsync(cliente, correoA);
+            var (_, tokenB) = await RegistrarYAutenticarAsync(cliente, correoB);
+            (idPartida, solicitudes, config) = await CrearPartidaAsync(cliente, tokenA, tokenB);
+
+            // Simulamos que el reloj del blanco expiró hace 10 segundos
+            using (var scope = _fabrica.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+                var reloj = await db.RelojesPartida.FirstAsync(r => r.IdPartida == idPartida.Value);
+                reloj.TiempoBlanco = 1;
+                var evento = await db.EventosReloj.FirstAsync(e => e.IdRelojPartida == reloj.Id);
+                evento.FechaEvento = DateTime.UtcNow.AddSeconds(-30);
+                await db.SaveChangesAsync();
+            }
+
+            var cA = await ConectarYEntrarAsync(tokenA, idPartida.Value);
+            var cB = await ConectarYEntrarAsync(tokenB, idPartida.Value);
+            conexiones.AddRange([cA, cB]);
+
+            await cA.InvokeAsync<EntradaPartida>("UnirseAPartidaAsync", idPartida.Value);
+            await cB.InvokeAsync<EntradaPartida>("UnirseAPartidaAsync", idPartida.Value);
+
+            RelojAgotadoEvento? agotadoA = null;
+            RelojAgotadoEvento? agotadoB = null;
+            cA.On<RelojAgotadoEvento>("RelojAgotado", e => agotadoA = e);
+            cB.On<RelojAgotadoEvento>("RelojAgotado", e => agotadoB = e);
+
+            var resp = await cA.InvokeAsync<RespuestaMovimiento>("RealizarMovimientoAsync",
+                new { idPartida = idPartida.Value, origen = "e2", destino = "e4", promocion = (string?)null });
+
+            Assert.False(resp.Exito);
+            Assert.Equal("TiempoAgotado", resp.CodigoError);
+
+            await EsperarHastaAsync(() => agotadoA is not null && agotadoB is not null);
+
+            Assert.Equal(idPartida.Value, agotadoA!.IdPartida);
+            Assert.Equal("White", agotadoA.ColorPerdedorPorTiempo);
+            Assert.Equal("VictoriaNegras", agotadoA.Resultado);
+            Assert.Equal("Finalizada", agotadoA.Estado);
+
+            Assert.Equal("White", agotadoB!.ColorPerdedorPorTiempo);
+            Assert.Equal("VictoriaNegras", agotadoB.Resultado);
+        }
+        finally
+        {
+            foreach (var c in conexiones) { await c.DisposeAsync(); }
+            await LimpiarAsync(idPartida, [correoA, correoB], solicitudes, [config]);
+        }
+    }
+
+    [Fact]
+    public async Task Verificacion_manual_flujo_completo_de_reloj_y_timeout_fase13()
+    {
+        var correoA = CorreoUnico();
+        var correoB = CorreoUnico();
+        using var cliente = _fabrica.CreateClient();
+        int? idPartida = null;
+        List<int> solicitudes = [];
+        int config = 0;
+        var conexiones = new List<HubConnection>();
+        try
+        {
+            // 1. Login A y Login B
+            var (_, tokenA) = await RegistrarYAutenticarAsync(cliente, correoA);
+            var (_, tokenB) = await RegistrarYAutenticarAsync(cliente, correoB);
+
+            // 2. Matchmaking con control corto (3 segundos iniciales, 1 segundo incremento)
+            (idPartida, solicitudes, config) = await CrearPartidaAsync(cliente, tokenA, tokenB, tiempoInicial: 3, incremento: 1);
+
+            // 3. Conectar ambos por SignalR
+            var cA = await ConectarYEntrarAsync(tokenA, idPartida.Value);
+            var cB = await ConectarYEntrarAsync(tokenB, idPartida.Value);
+            conexiones.AddRange([cA, cB]);
+
+            // 4. Entrar a la partida y verificar relojes iniciales
+            var entA = await cA.InvokeAsync<EntradaPartida>("UnirseAPartidaAsync", idPartida.Value);
+            var entB = await cB.InvokeAsync<EntradaPartida>("UnirseAPartidaAsync", idPartida.Value);
+            Assert.True(entA.Exito && entB.Exito);
+            Assert.Equal(3, entA.Estado!.Reloj!.TiempoBlancoRestante);
+            Assert.Equal(3, entA.Estado!.Reloj!.TiempoNegroRestante);
+            Assert.Equal("White", entA.Estado!.Reloj!.ColorActivo);
+
+            EstadoRelojActualizadoEvento? ultimoRelojA = null;
+            EstadoRelojActualizadoEvento? ultimoRelojB = null;
+            RelojAgotadoEvento? timeoutA = null;
+            RelojAgotadoEvento? timeoutB = null;
+
+            cA.On<EstadoRelojActualizadoEvento>("EstadoRelojActualizado", e => ultimoRelojA = e);
+            cB.On<EstadoRelojActualizadoEvento>("EstadoRelojActualizado", e => ultimoRelojB = e);
+            cA.On<RelojAgotadoEvento>("RelojAgotado", e => timeoutA = e);
+            cB.On<RelojAgotadoEvento>("RelojAgotado", e => timeoutB = e);
+
+            // 5. Movimiento 1 (Blanco: e2e4): verificar que reloj cambia a Negro y aplica incremento al blanco
+            var r1 = await cA.InvokeAsync<RespuestaMovimiento>("RealizarMovimientoAsync",
+                new { idPartida = idPartida.Value, origen = "e2", destino = "e4", promocion = (string?)null });
+            Assert.True(r1.Exito);
+            await EsperarHastaAsync(() => ultimoRelojA?.ColorActivo == "Black" && ultimoRelojB?.ColorActivo == "Black");
+            Assert.True(ultimoRelojA!.TiempoBlancoRestante >= 3); // 3 inicial - transcurrido + 1 incremento
+
+            // 6. Movimiento 2 (Negro: e7e5): verificar que reloj cambia a Blanco y aplica incremento al negro
+            ultimoRelojA = null;
+            ultimoRelojB = null;
+            var r2 = await cB.InvokeAsync<RespuestaMovimiento>("RealizarMovimientoAsync",
+                new { idPartida = idPartida.Value, origen = "e7", destino = "e5", promocion = (string?)null });
+            Assert.True(r2.Exito);
+            await EsperarHastaAsync(() => ultimoRelojA?.ColorActivo == "White" && ultimoRelojB?.ColorActivo == "White");
+            Assert.True(ultimoRelojA!.TiempoNegroRestante >= 3);
+
+            // 7. Movimiento 3 (Blanco: g1f3): reloj pasa a Negro
+            ultimoRelojA = null;
+            ultimoRelojB = null;
+            var r3 = await cA.InvokeAsync<RespuestaMovimiento>("RealizarMovimientoAsync",
+                new { idPartida = idPartida.Value, origen = "g1", destino = "f3", promocion = (string?)null });
+            Assert.True(r3.Exito);
+            await EsperarHastaAsync(() => ultimoRelojA?.ColorActivo == "Black" && ultimoRelojB?.ColorActivo == "Black");
+
+            // 8. Dejar agotar el reloj del jugador Negro (~4 segundos)
+            // El background watchdog TimeoutPartidaWatchdog detecta el timeout y finaliza la partida
+            await EsperarHastaAsync(() => timeoutA is not null && timeoutB is not null, TimeSpan.FromSeconds(8));
+
+            // 9. Confirmar notificación SignalR recibida por ambos
+            Assert.Equal("Black", timeoutA!.ColorPerdedorPorTiempo);
+            Assert.Equal("VictoriaBlancas", timeoutA.Resultado);
+            Assert.Equal("Finalizada", timeoutA.Estado);
+            Assert.Equal("TiempoAgotado", timeoutA.MotivoFinalizacion);
+
+            Assert.Equal("Black", timeoutB!.ColorPerdedorPorTiempo);
+            Assert.Equal("VictoriaBlancas", timeoutB.Resultado);
+
+            // 10. Confirmar persistencia en PostgreSQL
+            using (var scope = _fabrica.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+                var partida = await db.Partidas.FirstAsync(p => p.Id == idPartida.Value);
+                Assert.Equal(3, partida.IdEstadoPartida); // Finalizada
+                Assert.Equal(1, partida.IdResultadoPartida); // VictoriaBlancas
+                Assert.Equal(3, partida.IdMotivoFinalizacionPartida); // TiempoAgotado
+
+                var reloj = await db.RelojesPartida.FirstAsync(r => r.IdPartida == idPartida.Value);
+                Assert.Equal(0, reloj.TiempoNegro);
+
+                var eventoAgotado = await db.EventosReloj.FirstOrDefaultAsync(e => e.IdRelojPartida == reloj.Id && e.IdTipoEventoReloj == 3);
+                Assert.NotNull(eventoAgotado);
+                Assert.Equal(0, eventoAgotado!.TiempoRestante);
+            }
+
+            // 11. Intentar mover después del timeout: debe ser rechazado
+            var postTimeout = await cB.InvokeAsync<RespuestaMovimiento>("RealizarMovimientoAsync",
+                new { idPartida = idPartida.Value, origen = "b8", destino = "c6", promocion = (string?)null });
+            Assert.False(postTimeout.Exito);
+            Assert.Equal("PartidaTerminada", postTimeout.CodigoError);
+        }
+        finally
+        {
+            // 12. La BD queda limpia después de las pruebas
             foreach (var c in conexiones) { await c.DisposeAsync(); }
             await LimpiarAsync(idPartida, [correoA, correoB], solicitudes, [config]);
         }

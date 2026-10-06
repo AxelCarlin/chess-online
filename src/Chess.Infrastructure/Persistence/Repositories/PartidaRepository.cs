@@ -1,5 +1,6 @@
 using Chess.Application.Abstractions.Persistence;
 using Chess.Application.Catalogos;
+using Chess.Domain;
 using Chess.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -116,6 +117,45 @@ public sealed class PartidaRepository : IPartidaRepository
         return entidad is null
             ? null
             : new ParticipantePartidaDatos(entidad.IdPartida, entidad.IdUsuario, Mapeos.IdAColor(entidad.IdColorPieza));
+    }
+
+    public async Task<ParticipantePartidaDatos?> ObtenerParticipantePorColorAsync(
+        int idPartida,
+        Color color,
+        CancellationToken ct = default)
+    {
+        var entidad = await _db.ParticipantesPartida
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.IdPartida == idPartida && p.IdColorPieza == Mapeos.ColorAId(color), ct)
+            .ConfigureAwait(false);
+
+        return entidad is null
+            ? null
+            : new ParticipantePartidaDatos(entidad.IdPartida, entidad.IdUsuario, Mapeos.IdAColor(entidad.IdColorPieza));
+    }
+
+    public async Task<List<int>> ObtenerIdsEnCursoAsync(CancellationToken ct = default)
+    {
+        return await _db.Partidas
+            .AsNoTracking()
+            .Where(p => p.IdEstadoPartida == (int)EstadoPartida.EnCurso && p.Estatus == 1)
+            .Select(p => p.Id)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<ConfiguracionPartidaDatos?> BuscarConfiguracionPartidaAsync(
+        int idConfiguracionPartida,
+        CancellationToken ct = default)
+    {
+        var entidad = await _db.ConfiguracionesPartida
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == idConfiguracionPartida, ct)
+            .ConfigureAwait(false);
+
+        return entidad is null
+            ? null
+            : new ConfiguracionPartidaDatos(entidad.Id, entidad.TiempoInicial, entidad.Incremento, entidad.IdModalidadTiempo);
     }
 
     public async Task<List<ParticipacionPartidaDatos>> ObtenerParticipacionesPorUsuarioAsync(

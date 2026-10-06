@@ -52,6 +52,10 @@ builder.Services.AddScoped<ConsultarMiEmparejamiento>();
 // Casos de uso de partida en tiempo real (Fase 12) usados por el Hub.
 builder.Services.AddScoped<RealizarMovimiento>();
 builder.Services.AddScoped<ObtenerEstadoPartida>();
+builder.Services.AddScoped<FinalizarPartidaPorTiempo>();
+
+// Detección de finalización por tiempo sin mensaje del cliente (Fase 13).
+builder.Services.AddHostedService<Chess.Api.Realtime.TimeoutPartidaWatchdog>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

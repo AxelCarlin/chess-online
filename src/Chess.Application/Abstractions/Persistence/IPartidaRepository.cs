@@ -1,5 +1,7 @@
 namespace Chess.Application.Abstractions.Persistence;
 
+using Chess.Domain;
+
 /// <summary>
 /// Contrato de persistencia de partidas orientado a los casos de uso:
 /// crear/iniciar, obtener estado, realizar movimiento, abandonar, finalizar
@@ -27,6 +29,15 @@ public interface IPartidaRepository
 
     /// <summary>Devuelve el color con que participa el usuario, o null si no participa.</summary>
     Task<ParticipantePartidaDatos?> ObtenerParticipanteAsync(int idPartida, int idUsuario, CancellationToken ct = default);
+
+    /// <summary>Devuelve el participante del color indicado en la partida (para notificar al oponente).</summary>
+    Task<ParticipantePartidaDatos?> ObtenerParticipantePorColorAsync(int idPartida, Color color, CancellationToken ct = default);
+
+    /// <summary>Ids de partidas actualmente EnCurso (barrido del TimeoutWatchdog).</summary>
+    Task<List<int>> ObtenerIdsEnCursoAsync(CancellationToken ct = default);
+
+    /// <summary>Lee la configuración de partida por id (tiempos/modalidad del reloj) o null si no existe.</summary>
+    Task<ConfiguracionPartidaDatos?> BuscarConfiguracionPartidaAsync(int idConfiguracionPartida, CancellationToken ct = default);
 
     /// <summary>Partidas en las que participó el usuario (historial).</summary>
     Task<List<ParticipacionPartidaDatos>> ObtenerParticipacionesPorUsuarioAsync(int idUsuario, CancellationToken ct = default);

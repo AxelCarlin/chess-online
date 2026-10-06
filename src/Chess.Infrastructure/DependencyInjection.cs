@@ -37,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<IMovimientoRepository, MovimientoRepository>();
         services.AddScoped<IEmparejamientoRepository, EmparejamientoRepository>();
         services.AddScoped<ITransaccionBaseDatos, TransaccionBaseDatos>();
+        services.AddScoped<IRelojPartidaRepository, RelojPartidaRepository>();
 
         // Hashing real de contraseñas (PBKDF2) para registro/login.
         services.AddScoped<IContrasenaHasher, ContrasenaHasher>();

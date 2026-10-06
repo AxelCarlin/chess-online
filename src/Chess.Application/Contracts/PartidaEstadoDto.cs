@@ -4,6 +4,20 @@ using Chess.Domain;
 namespace Chess.Application.Contracts;
 
 /// <summary>
+/// Estado calculado del reloj en el servidor. TiempoBlanco/TiempoNegro son los
+/// segundos restantes <b>ya descontados para el color activo</b> hasta
+/// <see cref="FechaServidor"/>; <see cref="ColorActivo"/> es el bando cuyo
+/// reloj está corriendo (null cuando la partida terminó). Los clientes pueden
+/// interpolar visualmente a partir de <see cref="FechaServidor"/>; la fuente
+/// de verdad sigue siendo el servidor.
+/// </summary>
+public sealed record EstadoRelojDto(
+    int TiempoBlancoRestante,
+    int TiempoNegroRestante,
+    string? ColorActivo,
+    DateTime FechaServidor);
+
+/// <summary>
 /// Estado de una partida visto por un usuario. <c>ColorDelUsuario</c> es null
 /// cuando quien consulta no participa (o al crear la partida).
 /// </summary>
@@ -19,7 +33,8 @@ public sealed record PartidaEstadoDto(
     int HalfmoveClock,
     int FullmoveNumber,
     bool EsJaque,
-    bool Terminada)
+    bool Terminada,
+    EstadoRelojDto? Reloj = null)
 {
     /// <summary>
     /// Proyecta un tablero del motor (Chess.Domain) al estado de partida.

@@ -60,6 +60,8 @@ public sealed class FakePartidaRepository : IPartidaRepository
 
     public List<ParticipantePartidaDatos> Participantes { get; } = [];
 
+    public List<ConfiguracionPartidaDatos> Configuraciones { get; } = [];
+
     private int _siguienteId = 1;
 
     public Task<PartidaDatos?> ObtenerPorIdAsync(int idPartida, CancellationToken ct = default) =>
@@ -99,6 +101,21 @@ public sealed class FakePartidaRepository : IPartidaRepository
             .Where(pp => pp.IdUsuario == idUsuario)
             .Select(pp => new ParticipacionPartidaDatos(Partidas.First(p => p.Id == pp.IdPartida), pp.Color))
             .ToList());
+
+    public Task<ParticipantePartidaDatos?> ObtenerParticipantePorColorAsync(int idPartida, Color color, CancellationToken ct = default) =>
+        Task.FromResult(Participantes.FirstOrDefault(pp => pp.IdPartida == idPartida && pp.Color == color));
+
+    public Task<List<int>> ObtenerIdsEnCursoAsync(CancellationToken ct = default) =>
+        Task.FromResult(Partidas.Where(p => p.Estado == EstadoPartida.EnCurso).Select(p => p.Id).ToList());
+
+    public Task<ConfiguracionPartidaDatos?> BuscarConfiguracionPartidaAsync(int idConfiguracionPartida, CancellationToken ct = default) =>
+        Task.FromResult(Configuraciones.FirstOrDefault(c => c.Id == idConfiguracionPartida));
+
+    public FakePartidaRepository ConConfiguracionPartida(ConfiguracionPartidaDatos configuracion)
+    {
+        Configuraciones.Add(configuracion);
+        return this;
+    }
 
     public FakePartidaRepository ConPartida(PartidaDatos partida)
     {
@@ -144,6 +161,63 @@ public sealed class FakeMovimientoRepository : IMovimientoRepository
     {
         Movimientos.Add(new MovimientoDatos(
             idPartida, numero, notacion, fen, 1, color, TipoMovimiento.Normal, "e2", "e4", null));
+        return this;
+    }
+}
+
+/// <summary>Fake en memoria de <see cref="IRelojPartidaRepository"/>.</summary>
+public sealed class FakeRelojPartidaRepository : IRelojPartidaRepository
+{
+    public List<RelojPartidaDatos> Relojes { get; } = [];
+
+    public List<EventoRelojDatos> Eventos { get; } = [];
+
+    private int _siguienteRelojId = 1;
+    private int _siguienteEventoId = 1;
+
+    public Task<int> AgregarAsync(RelojPartidaInicial reloj, CancellationToken ct = default)
+    {
+        var id = _siguienteRelojId++;
+        Relojes.Add(new RelojPartidaDatos(id, reloj.IdPartida, reloj.TiempoInicial, reloj.Incremento, reloj.TiempoInicial, reloj.TiempoInicial));
+        return Task.FromResult(id);
+    }
+
+    public Task<RelojPartidaDatos?> ObtenerPorIdPartidaAsync(int idPartida, CancellationToken ct = default) =>
+        Task.FromResult(Relojes.FirstOrDefault(r => r.IdPartida == idPartida));
+
+    public Task ActualizarTiemposAsync(int idRelojPartida, int tiempoBlanco, int tiempoNegro, CancellationToken ct = default)
+    {
+        var indice = Relojes.FindIndex(r => r.IdRelojPartida == idRelojPartida);
+        if (indice >= 0)
+            Relojes[indice] = Relojes[indice] with { TiempoBlanco = tiempoBlanco, TiempoNegro = tiempoNegro };
+        return Task.CompletedTask;
+    }
+
+    public Task<int> AgregarEventoAsync(int idRelojPartida, EventoRelojNuevo evento, CancellationToken ct = default)
+    {
+        var id = _siguienteEventoId++;
+        Eventos.Add(new EventoRelojDatos(id, idRelojPartida, evento.IdUsuario, evento.IdTipoEventoReloj, evento.TiempoRestante, evento.FechaEvento));
+        return Task.FromResult(id);
+    }
+
+    public Task<EventoRelojDatos?> ObtenerUltimoEventoAsync(int idRelojPartida, CancellationToken ct = default) =>
+        Task.FromResult(Eventos
+            .Where(e => e.IdRelojPartida == idRelojPartida)
+            .OrderByDescending(e => e.FechaEvento)
+            .ThenByDescending(e => e.Id)
+            .FirstOrDefault());
+
+    public FakeRelojPartidaRepository ConReloj(RelojPartidaDatos reloj)
+    {
+        Relojes.Add(reloj);
+        _siguienteRelojId = Math.Max(_siguienteRelojId, reloj.IdRelojPartida + 1);
+        return this;
+    }
+
+    public FakeRelojPartidaRepository ConEvento(EventoRelojDatos evento)
+    {
+        Eventos.Add(evento);
+        _siguienteEventoId = Math.Max(_siguienteEventoId, evento.Id + 1);
         return this;
     }
 }

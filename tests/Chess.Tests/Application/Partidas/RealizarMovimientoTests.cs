@@ -24,8 +24,140 @@ public class RealizarMovimientoTests
     private static RealizarMovimiento CrearCaso(
         FakePartidaRepository partidas,
         IMovimientoRepository? movimientos = null,
-        ITransaccionBaseDatos? transacciones = null) =>
-        new(partidas, movimientos ?? new FakeMovimientoRepository(), transacciones ?? new FakeTransaccionBaseDatos());
+        ITransaccionBaseDatos? transacciones = null,
+        IRelojPartidaRepository? relojes = null) =>
+        new(partidas, movimientos ?? new FakeMovimientoRepository(), transacciones ?? new FakeTransaccionBaseDatos(), relojes);
+
+    // ── Fase 13: reloj de partida ──
+
+    [Fact]
+    public async Task Movimiento_con_reloj_consume_tiempo_del_activo_y_aplica_incremento()
+    {
+        var ahora = DateTime.UtcNow;
+        var partidas = new FakePartidaRepository()
+            .ConPartida(DatosPartida.EnCurso(1))
+            .ConParticipante(1, 2, Color.White)
+            .ConParticipante(1, 3, Color.Black);
+        var relojes = new FakeRelojPartidaRepository()
+            .ConReloj(new RelojPartidaDatos(10, 1, 300, 2, 300, 300))
+            .ConEvento(new EventoRelojDatos(5, 10, 2, (int)TipoEventoReloj.Iniciado, 300, ahora.AddSeconds(-10)));
+        var caso = CrearCaso(partidas, null, null, relojes);
+
+        var resultado = await caso.EjecutarAsync(new RealizarMovimientoCommand(1, 2, "e2", "e4"));
+
+        Assert.True(resultado.IsSuccess);
+        Assert.NotNull(resultado.Value!.MovimientoAplicado);
+
+        var reloj = Assert.Single(relojes.Relojes);
+        Assert.Equal(292, reloj.TiempoBlanco); // 300 - 10 consumidos + 2 de incremento
+        Assert.Equal(300, reloj.TiempoNegro);
+
+        var pausado = Assert.Single(relojes.Eventos, e => e.IdTipoEventoReloj == (int)TipoEventoReloj.Pausado);
+        Assert.Equal(2, pausado.IdUsuario);
+        Assert.Equal(292, pausado.TiempoRestante);
+        var iniciado = Assert.Single(relojes.Eventos, e => e.IdTipoEventoReloj == (int)TipoEventoReloj.Iniciado && e.IdUsuario == 3);
+        Assert.Equal(300, iniciado.TiempoRestante);
+
+        var relojDto = resultado.Value.PartidaEstado.Reloj;
+        Assert.NotNull(relojDto);
+        Assert.Equal(292, relojDto!.TiempoBlancoRestante);
+        Assert.Equal(300, relojDto.TiempoNegroRestante);
+        Assert.Equal("Black", relojDto.ColorActivo);
+    }
+
+    [Fact]
+    public async Task Movimiento_con_tiempo_del_blanco_agotado_finaliza_por_tiempo()
+    {
+        var ahora = DateTime.UtcNow;
+        var partidas = new FakePartidaRepository()
+            .ConPartida(DatosPartida.EnCurso(1))
+            .ConParticipante(1, 2, Color.White)
+            .ConParticipante(1, 3, Color.Black);
+        var relojes = new FakeRelojPartidaRepository()
+            .ConReloj(new RelojPartidaDatos(10, 1, 300, 0, 5, 300))
+            .ConEvento(new EventoRelojDatos(5, 10, 2, (int)TipoEventoReloj.Iniciado, 5, ahora.AddSeconds(-30)));
+        var caso = CrearCaso(partidas, null, null, relojes);
+
+        var resultado = await caso.EjecutarAsync(new RealizarMovimientoCommand(1, 2, "e2", "e4"));
+
+        Assert.True(resultado.IsSuccess);
+        Assert.Null(resultado.Value!.MovimientoAplicado);
+
+        var estado = resultado.Value.PartidaEstado;
+        Assert.Equal(EstadoPartida.Finalizada, estado.Estado);
+        Assert.Equal(ResultadoPartida.VictoriaNegras, estado.Resultado);
+        Assert.Equal(MotivoFinalizacionPartida.TiempoAgotado, estado.Motivo);
+
+        var reloj = Assert.Single(relojes.Relojes);
+        Assert.Equal(0, reloj.TiempoBlanco);
+        Assert.Equal(300, reloj.TiempoNegro);
+
+        var agotado = Assert.Single(relojes.Eventos, e => e.IdTipoEventoReloj == (int)TipoEventoReloj.TiempoAgotado);
+        Assert.Equal(2, agotado.IdUsuario);
+        Assert.Equal(0, agotado.TiempoRestante);
+
+        var partidaGuardada = Assert.Single(partidas.Partidas);
+        Assert.Equal(EstadoPartida.Finalizada, partidaGuardada.Estado);
+        Assert.Equal(ResultadoPartida.VictoriaNegras, partidaGuardada.Resultado);
+        Assert.Equal(MotivoFinalizacionPartida.TiempoAgotado, partidaGuardada.MotivoFinalizacion);
+    }
+
+    [Fact]
+    public async Task Movimiento_con_tiempo_del_negro_agotado_finaliza_victoria_blancas()
+    {
+        var ahora = DateTime.UtcNow;
+        var partidas = new FakePartidaRepository()
+            .ConPartida(DatosPartida.EnCurso(1))
+            .ConParticipante(1, 2, Color.White)
+            .ConParticipante(1, 3, Color.Black);
+        // Posición tras 1.e4: le toca mover al negro.
+        var movimientos = new FakeMovimientoRepository()
+            .ConMovimiento(1, 1, "e2e4", "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1", Color.White);
+        var relojes = new FakeRelojPartidaRepository()
+            .ConReloj(new RelojPartidaDatos(10, 1, 300, 0, 300, 5))
+            .ConEvento(new EventoRelojDatos(6, 10, 3, (int)TipoEventoReloj.Iniciado, 5, ahora.AddSeconds(-30)));
+        var caso = CrearCaso(partidas, movimientos, null, relojes);
+
+        var resultado = await caso.EjecutarAsync(new RealizarMovimientoCommand(1, 3, "e7", "e5"));
+
+        Assert.True(resultado.IsSuccess);
+        Assert.Null(resultado.Value!.MovimientoAplicado);
+        Assert.Equal(ResultadoPartida.VictoriaBlancas, resultado.Value!.PartidaEstado.Resultado);
+        Assert.Equal(MotivoFinalizacionPartida.TiempoAgotado, resultado.Value.PartidaEstado.Motivo);
+        var agotado = Assert.Single(relojes.Eventos, e => e.IdTipoEventoReloj == (int)TipoEventoReloj.TiempoAgotado);
+        Assert.Equal(3, agotado.IdUsuario);
+    }
+
+    [Fact]
+    public async Task Movimiento_despues_de_timeout_devuelve_error_partida_terminada()
+    {
+        var partidas = new FakePartidaRepository()
+            .ConPartida(DatosPartida.Finalizada(1))
+            .ConParticipante(1, 2, Color.White)
+            .ConParticipante(1, 3, Color.Black);
+        var caso = CrearCaso(partidas);
+
+        var resultado = await caso.EjecutarAsync(new RealizarMovimientoCommand(1, 2, "e2", "e4"));
+
+        Assert.True(resultado.IsFailure);
+        Assert.Equal(ErrorCode.PartidaTerminada, resultado.Error!.Value.Code);
+    }
+
+    [Fact]
+    public async Task Movimiento_sin_reloj_no_aplica_ni_consume_tiempo()
+    {
+        var partidas = new FakePartidaRepository()
+            .ConPartida(DatosPartida.EnCurso(1))
+            .ConParticipante(1, 2, Color.White)
+            .ConParticipante(1, 3, Color.Black);
+        // Sin IRelojPartidaRepository: modo sin reloj (compatibilidad).
+        var caso = CrearCaso(partidas);
+
+        var resultado = await caso.EjecutarAsync(new RealizarMovimientoCommand(1, 2, "e2", "e4"));
+
+        Assert.True(resultado.IsSuccess);
+        Assert.Null(resultado.Value!.PartidaEstado.Reloj);
+    }
 
     [Fact]
     public async Task Movimiento_valido_aplica_y_persiste_el_movimiento()

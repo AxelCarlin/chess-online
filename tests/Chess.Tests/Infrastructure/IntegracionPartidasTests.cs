@@ -318,11 +318,123 @@ public class IntegracionPartidasTests
         }
     }
 
+    [Fact]
+    public async Task Crear_partida_con_reloj_persiste_en_postgresql_y_movimiento_actualiza_tiempos_y_eventos()
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var usuarios = scope.ServiceProvider.GetRequiredService<IUsuarioRepository>();
+        var partidas = scope.ServiceProvider.GetRequiredService<IPartidaRepository>();
+        var transaccion = scope.ServiceProvider.GetRequiredService<ITransaccionBaseDatos>();
+        var relojes = scope.ServiceProvider.GetRequiredService<IRelojPartidaRepository>();
+        var movimientos = scope.ServiceProvider.GetRequiredService<IMovimientoRepository>();
+
+        var suf = PruebasDatos.SufijoUnico();
+        var idBlanco = await PruebasDatos.CrearUsuarioAsync(db, $"clk-b-{suf}@correo.dev");
+        var idNegro = await PruebasDatos.CrearUsuarioAsync(db, $"clk-n-{suf}@correo.dev");
+        var idConfig = await PruebasDatos.CrearConfiguracionAsync(db, tiempoInicial: 300, incremento: 2);
+
+        int? idPartida = null;
+        try
+        {
+            var casoCrear = new CrearPartida(partidas, usuarios, transaccion, relojes);
+            var resultadoCrear = await casoCrear.EjecutarAsync(new CrearPartidaCommand(idBlanco, idNegro, 1, 1, idConfig, 1));
+            Assert.True(resultadoCrear.IsSuccess);
+            idPartida = resultadoCrear.Value!.IdPartida;
+
+            var relojBd = await db.RelojesPartida.FirstOrDefaultAsync(r => r.IdPartida == idPartida.Value);
+            Assert.NotNull(relojBd);
+            Assert.Equal(300, relojBd!.TiempoBlanco);
+            Assert.Equal(300, relojBd.TiempoNegro);
+
+            var eventosIniciales = await db.EventosReloj.Where(e => e.IdRelojPartida == relojBd.Id).ToListAsync();
+            var eventoIni = Assert.Single(eventosIniciales);
+            Assert.Equal((int)TipoEventoReloj.Iniciado, eventoIni.IdTipoEventoReloj);
+            Assert.Equal(idBlanco, eventoIni.IdUsuario);
+
+            // Mueve el blanco: e2e4
+            var casoMover = new RealizarMovimiento(partidas, movimientos, transaccion, relojes);
+            var resultadoMover = await casoMover.EjecutarAsync(new RealizarMovimientoCommand(idPartida.Value, idBlanco, "e2", "e4"));
+            Assert.True(resultadoMover.IsSuccess);
+
+            // Reloj actualizado en BD: tiempo consumido (0..2s) + 2 de incremento
+            await db.Entry(relojBd).ReloadAsync();
+            Assert.True(relojBd.TiempoBlanco >= 290 && relojBd.TiempoBlanco <= 302);
+
+            var eventosDespues = await db.EventosReloj.Where(e => e.IdRelojPartida == relojBd.Id).OrderBy(e => e.Id).ToListAsync();
+            Assert.Equal(3, eventosDespues.Count); // Iniciado (B), Pausado (B), Iniciado (N)
+            Assert.Equal((int)TipoEventoReloj.Pausado, eventosDespues[1].IdTipoEventoReloj);
+            Assert.Equal(idBlanco, eventosDespues[1].IdUsuario);
+            Assert.Equal((int)TipoEventoReloj.Iniciado, eventosDespues[2].IdTipoEventoReloj);
+            Assert.Equal(idNegro, eventosDespues[2].IdUsuario);
+        }
+        finally
+        {
+            await PruebasDatos.LimpiarAsync(db, idPartida, idsUsuarios: [idBlanco, idNegro], idsConfiguraciones: [idConfig]);
+        }
+    }
+
+    [Fact]
+    public async Task FinalizarPartidaPorTiempo_persiste_fin_y_evento_tiempo_agotado()
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var usuarios = scope.ServiceProvider.GetRequiredService<IUsuarioRepository>();
+        var partidas = scope.ServiceProvider.GetRequiredService<IPartidaRepository>();
+        var transaccion = scope.ServiceProvider.GetRequiredService<ITransaccionBaseDatos>();
+        var relojes = scope.ServiceProvider.GetRequiredService<IRelojPartidaRepository>();
+        var movimientos = scope.ServiceProvider.GetRequiredService<IMovimientoRepository>();
+
+        var suf = PruebasDatos.SufijoUnico();
+        var idBlanco = await PruebasDatos.CrearUsuarioAsync(db, $"tmo-b-{suf}@correo.dev");
+        var idNegro = await PruebasDatos.CrearUsuarioAsync(db, $"tmo-n-{suf}@correo.dev");
+        var idConfig = await PruebasDatos.CrearConfiguracionAsync(db);
+
+        int? idPartida = null;
+        try
+        {
+            var casoCrear = new CrearPartida(partidas, usuarios, transaccion, relojes);
+            var resultadoCrear = await casoCrear.EjecutarAsync(new CrearPartidaCommand(idBlanco, idNegro, 1, 1, idConfig, 1));
+            idPartida = resultadoCrear.Value!.IdPartida;
+
+            // Simular agotamiento de tiempo para el blanco
+            var relojBd = await db.RelojesPartida.FirstAsync(r => r.IdPartida == idPartida.Value);
+            relojBd.TiempoBlanco = 1;
+            var eventoIni = await db.EventosReloj.FirstAsync(e => e.IdRelojPartida == relojBd.Id);
+            eventoIni.FechaEvento = DateTime.UtcNow.AddSeconds(-30);
+            await db.SaveChangesAsync();
+
+            var finalizador = new FinalizarPartidaPorTiempo(partidas, movimientos, transaccion, relojes);
+            var resultadoFin = await finalizador.EjecutarAsync(idPartida.Value);
+
+            Assert.True(resultadoFin.IsSuccess);
+            Assert.Equal(EstadoPartida.Finalizada, resultadoFin.Value!.Estado);
+            Assert.Equal(ResultadoPartida.VictoriaNegras, resultadoFin.Value.Resultado);
+            Assert.Equal(MotivoFinalizacionPartida.TiempoAgotado, resultadoFin.Value.Motivo);
+
+            // Re-ejecución no finaliza dos veces
+            var resultadoSegundo = await finalizador.EjecutarAsync(idPartida.Value);
+            Assert.False(resultadoSegundo.IsSuccess);
+            Assert.Equal(ErrorCode.PartidaTerminada, resultadoSegundo.Error!.Value.Code);
+
+            // Evento persistido
+            var eventoAgotado = await db.EventosReloj.FirstOrDefaultAsync(e => e.IdRelojPartida == relojBd.Id && e.IdTipoEventoReloj == (int)TipoEventoReloj.TiempoAgotado);
+            Assert.NotNull(eventoAgotado);
+            Assert.Equal(idBlanco, eventoAgotado!.IdUsuario);
+            Assert.Equal(0, eventoAgotado.TiempoRestante);
+        }
+        finally
+        {
+            await PruebasDatos.LimpiarAsync(db, idPartida, idsUsuarios: [idBlanco, idNegro], idsConfiguraciones: [idConfig]);
+        }
+    }
+
     private static RealizarMovimiento CrearCasoMovimiento(IServiceScope alcance, int idUsuario) =>
         new(
             alcance.ServiceProvider.GetRequiredService<IPartidaRepository>(),
             alcance.ServiceProvider.GetRequiredService<IMovimientoRepository>(),
-            alcance.ServiceProvider.GetRequiredService<ITransaccionBaseDatos>());
+            alcance.ServiceProvider.GetRequiredService<ITransaccionBaseDatos>(),
+            alcance.ServiceProvider.GetRequiredService<IRelojPartidaRepository>());
 
     private static async Task<(int IdPartida, int IdBlanco, int IdNegro, int IdConfiguracion)>
         PrepararPartidaAsync(IServiceScope scope)

@@ -41,12 +41,14 @@ internal static class PruebasDatos
     /// <summary>ConfiguracionPartida es dato de ejecución (no se seedea): se crea una fila válida.</summary>
     public static async Task<int> CrearConfiguracionAsync(
         ChessDbContext db,
+        int tiempoInicial = 600,
+        int incremento = 0,
         CancellationToken ct = default)
     {
         var entidad = new ConfiguracionPartidaEntity
         {
-            TiempoInicial = 600,
-            Incremento = 0,
+            TiempoInicial = tiempoInicial,
+            Incremento = incremento,
             IdModalidadTiempo = 1,
             IdUsuarioCrea = 1,
             FechaCreacion = DateTime.UtcNow,
@@ -59,9 +61,10 @@ internal static class PruebasDatos
     }
 
     /// <summary>
-    /// Elimina las filas creadas por el test en orden de FKs: movimientos →
-    /// emparejamientos → participantes → partida → solicitudes → configuraciones
-    /// → usuarios. Cada lista es opcional.
+    /// Elimina las filas creadas por el test en orden de FKs: eventos de
+    /// reloj → reloj → movimientos → emparejamientos → participantes →
+    /// partida → solicitudes → configuraciones → usuarios. Cada lista
+    /// es opcional.
     /// </summary>
     public static async Task LimpiarAsync(
         ChessDbContext db,
@@ -73,6 +76,11 @@ internal static class PruebasDatos
     {
         if (idPartida is { } pid)
         {
+            await db.EventosReloj
+                .Where(e => e.IdRelojPartidaNavigation.IdPartida == pid)
+                .ExecuteDeleteAsync(ct)
+                .ConfigureAwait(false);
+            await db.RelojesPartida.Where(r => r.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
             await db.Movimientos.Where(m => m.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
             await db.Emparejamientos.Where(e => e.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
             await db.ParticipantesPartida.Where(p => p.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);

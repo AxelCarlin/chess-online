@@ -1,4 +1,5 @@
 using Chess.Application.Abstractions;
+using Chess.Application.Abstractions.Persistence;
 using Chess.Application.CasosDeUso.Partidas;
 using Chess.Application.Catalogos;
 using Chess.Domain;
@@ -59,5 +60,56 @@ public class CrearPartidaTests
         Assert.True(resultado.IsFailure);
         Assert.Equal(ErrorCode.UsuarioInexistente, resultado.Error!.Value.Code);
         Assert.Empty(partidas.Partidas);
+    }
+
+    [Fact]
+    public async Task Crear_partida_con_configuracion_crea_reloj_y_evento_inicial()
+    {
+        var partidas = new FakePartidaRepository()
+            .ConConfiguracionPartida(new ConfiguracionPartidaDatos(1, 300, 2, 1));
+        var usuarios = new FakeUsuarioRepository()
+            .ConUsuario(2, "blanco@correo.dev", "fake:x")
+            .ConUsuario(3, "negro@correo.dev", "fake:x");
+        var relojes = new FakeRelojPartidaRepository();
+        var caso = new CrearPartida(partidas, usuarios, new FakeTransaccionBaseDatos(), relojes);
+
+        var resultado = await caso.EjecutarAsync(new CrearPartidaCommand(2, 3, 1, 1, 1, 1));
+
+        Assert.True(resultado.IsSuccess);
+        var reloj = Assert.Single(relojes.Relojes);
+        Assert.Equal(resultado.Value!.IdPartida, reloj.IdPartida);
+        Assert.Equal(300, reloj.TiempoInicial);
+        Assert.Equal(2, reloj.Incremento);
+        Assert.Equal(300, reloj.TiempoBlanco);
+        Assert.Equal(300, reloj.TiempoNegro);
+
+        var iniciado = Assert.Single(relojes.Eventos);
+        Assert.Equal((int)TipoEventoReloj.Iniciado, iniciado.IdTipoEventoReloj);
+        Assert.Equal(2, iniciado.IdUsuario); // el blanco arranca con su reloj
+        Assert.Equal(300, iniciado.TiempoRestante);
+
+        var relojDto = resultado.Value.Reloj;
+        Assert.NotNull(relojDto);
+        Assert.Equal(300, relojDto!.TiempoBlancoRestante);
+        Assert.Equal(300, relojDto.TiempoNegroRestante);
+        Assert.Equal("White", relojDto.ColorActivo);
+    }
+
+    [Fact]
+    public async Task Crear_partida_sin_configuracion_no_crea_reloj()
+    {
+        var partidas = new FakePartidaRepository(); // sin configuración registrada
+        var usuarios = new FakeUsuarioRepository()
+            .ConUsuario(2, "blanco@correo.dev", "fake:x")
+            .ConUsuario(3, "negro@correo.dev", "fake:x");
+        var relojes = new FakeRelojPartidaRepository();
+        var caso = new CrearPartida(partidas, usuarios, new FakeTransaccionBaseDatos(), relojes);
+
+        var resultado = await caso.EjecutarAsync(new CrearPartidaCommand(2, 3, 1, 1, 1, 1));
+
+        Assert.True(resultado.IsSuccess);
+        Assert.Empty(relojes.Relojes);
+        Assert.Empty(relojes.Eventos);
+        Assert.Null(resultado.Value!.Reloj);
     }
 }

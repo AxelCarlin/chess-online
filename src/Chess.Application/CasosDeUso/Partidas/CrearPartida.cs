@@ -25,15 +25,18 @@ public sealed class CrearPartida
     private readonly IPartidaRepository _partidas;
     private readonly IUsuarioRepository _usuarios;
     private readonly ITransaccionBaseDatos _transacciones;
+    private readonly IRelojPartidaRepository? _relojes;
 
     public CrearPartida(
         IPartidaRepository partidas,
         IUsuarioRepository usuarios,
-        ITransaccionBaseDatos transacciones)
+        ITransaccionBaseDatos transacciones,
+        IRelojPartidaRepository? relojes = null)
     {
         _partidas = partidas;
         _usuarios = usuarios;
         _transacciones = transacciones;
+        _relojes = relojes;
     }
 
     public async Task<Result<PartidaEstadoDto>> EjecutarAsync(
@@ -90,6 +93,21 @@ public sealed class CrearPartida
             await _partidas.AgregarParticipanteAsync(
                 new ParticipantePartidaDatos(idPartida, cmd.IdUsuarioNegro, Color.Black), ct).ConfigureAwait(false);
 
+            EstadoRelojDto? relojEstado = null;
+            if (_relojes is not null)
+            {
+                var config = await _partidas.BuscarConfiguracionPartidaAsync(cmd.IdConfiguracionPartida, ct).ConfigureAwait(false);
+                if (config is not null)
+                {
+                    // 'ahora' demarca el inicio del reloj del bando Blanco (quien mueve primero).
+                    var idReloj = await _relojes.AgregarAsync(
+                        new RelojPartidaInicial(idPartida, config.TiempoInicial, config.Incremento, cmd.IdUsuarioCrea), ct).ConfigureAwait(false);
+                    await _relojes.AgregarEventoAsync(idReloj,
+                        new EventoRelojNuevo(cmd.IdUsuarioBlanco, (int)Catalogos.TipoEventoReloj.Iniciado, config.TiempoInicial, ahora), ct).ConfigureAwait(false);
+                    relojEstado = new EstadoRelojDto(config.TiempoInicial, config.TiempoInicial, Color.White.ToString(), ahora);
+                }
+            }
+
             return PartidaEstadoDto.DesdeTablero(
                 tablero,
                 idPartida,
@@ -97,7 +115,10 @@ public sealed class CrearPartida
                 EstadoPartida.EnCurso,
                 resultado: null,
                 motivo: null,
-                colorDelUsuario: null);
+                colorDelUsuario: null) with
+            {
+                Reloj = relojEstado,
+            };
         }, ct).ConfigureAwait(false);
 
         return Result.Success(dto);
