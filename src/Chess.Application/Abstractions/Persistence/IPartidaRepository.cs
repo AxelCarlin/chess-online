@@ -1,0 +1,24 @@
+namespace Chess.Application.Abstractions.Persistence;
+
+/// <summary>
+/// Contrato de persistencia de partidas orientado a los casos de uso:
+/// crear/iniciar, obtener estado, realizar movimiento, abandonar, finalizar
+/// e historial del usuario. No expone operaciones CRUD genéricas.
+/// </summary>
+public interface IPartidaRepository
+{
+    Task<PartidaDatos?> ObtenerPorIdAsync(int idPartida, CancellationToken ct = default);
+
+    /// <summary>Crea la partida y devuelve el Id asignado.</summary>
+    Task<int> AgregarAsync(PartidaDatos partida, CancellationToken ct = default);
+
+    Task ActualizarAsync(PartidaDatos partida, CancellationToken ct = default);
+
+    Task AgregarParticipanteAsync(ParticipantePartidaDatos participante, CancellationToken ct = default);
+
+    /// <summary>Devuelve el color con que participa el usuario, o null si no participa.</summary>
+    Task<ParticipantePartidaDatos?> ObtenerParticipanteAsync(int idPartida, int idUsuario, CancellationToken ct = default);
+
+    /// <summary>Partidas en las que participó el usuario (historial).</summary>
+    Task<List<ParticipacionPartidaDatos>> ObtenerParticipacionesPorUsuarioAsync(int idUsuario, CancellationToken ct = default);
+}

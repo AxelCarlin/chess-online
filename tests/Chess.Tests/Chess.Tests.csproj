@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Chess.Domain/Chess.Domain.csproj" />
+    <ProjectReference Include="../../src/Chess.Application/Chess.Application.csproj" />
   </ItemGroup>
 
   <ItemGroup>
