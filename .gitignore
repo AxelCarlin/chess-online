@@ -1,0 +1,21 @@
+# .NET / build
+bin/
+obj/
+*.user
+
+# Node
+node_modules/
+dist/
+
+# Entorno
+.env
+.env.local
+
+# IDE / SO
+.vs/
+.vscode/
+.idea/
+.DS_Store
+
+# Logs
+*.log

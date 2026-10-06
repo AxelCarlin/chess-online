@@ -1,0 +1,24 @@
+# PostgreSQL de desarrollo — Fase 2 (solo persistencia).
+# Puerto publicado solo en loopback: no se expone a la LAN ni a Internet.
+services:
+  postgres:
+    image: postgres:17
+    container_name: ajedrez-online-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ajedrez}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:-ajedrez_online}
+    ports:
+      # 5432 lo ocupa nutriologo-db en este equipo; 5433 en loopback.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
