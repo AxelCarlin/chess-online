@@ -143,12 +143,34 @@ public sealed class FakeMovimientoRepository : IMovimientoRepository
     }
 }
 
+/// <summary>Fake de identidad autenticada: devuelve el Id configurado.</summary>
+public sealed class FakeCurrentUser : ICurrentUser
+{
+    public FakeCurrentUser(int? idUsuario = null) => IdUsuario = idUsuario;
+
+    public int? IdUsuario { get; set; }
+
+    public FakeCurrentUser ConUsuario(int id)
+    {
+        IdUsuario = id;
+        return this;
+    }
+}
+
 /// <summary>Fake en memoria de <see cref="IEmparejamientoRepository"/>.</summary>
 public sealed class FakeEmparejamientoRepository : IEmparejamientoRepository
 {
     public List<SolicitudEmparejamientoDatos> Solicitudes { get; } = [];
 
+    /// <summary>
+    /// Emparejamientos indexados por solicitud: cada cruce agrega una entrada por
+    /// cada extremo para que la consulta solicitud→partida funcione con el mismo
+    /// contrato in-memory que el repositorio real.
+    /// </summary>
     public List<EmparejamientoDatos> Emparejamientos { get; } = [];
+
+    /// <summary>Resultado de <see cref="ParametrosPartidaValidosAsync"/> (true por defecto).</summary>
+    public bool ParametrosValidos { get; set; } = true;
 
     private int _siguienteId = 1;
 
@@ -158,6 +180,12 @@ public sealed class FakeEmparejamientoRepository : IEmparejamientoRepository
 
     public Task<SolicitudEmparejamientoDatos?> ObtenerSolicitudAsync(int idSolicitud, CancellationToken ct = default) =>
         Task.FromResult(Solicitudes.FirstOrDefault(s => s.Id == idSolicitud));
+
+    public Task<SolicitudEmparejamientoDatos?> BuscarUltimaSolicitudAsync(int idUsuario, CancellationToken ct = default) =>
+        Task.FromResult(Solicitudes
+            .Where(s => s.IdUsuario == idUsuario)
+            .OrderByDescending(s => s.Id)
+            .FirstOrDefault());
 
     public Task<int> AgregarSolicitudAsync(SolicitudEmparejamientoDatos solicitud, CancellationToken ct = default)
     {
@@ -177,6 +205,41 @@ public sealed class FakeEmparejamientoRepository : IEmparejamientoRepository
     public Task<EmparejamientoDatos?> BuscarEmparejamientoPorSolicitudAsync(int idSolicitud, CancellationToken ct = default) =>
         Task.FromResult(Emparejamientos.FirstOrDefault(e => e.IdSolicitud == idSolicitud));
 
+    public Task<SolicitudEmparejamientoDatos?> ObtenerSolicitudParaEmparejarAsync(int idSolicitud, CancellationToken ct = default) =>
+        Task.FromResult(Solicitudes.FirstOrDefault(s => s.Id == idSolicitud));
+
+    public Task<SolicitudEmparejamientoDatos?> BuscarSolicitudCompatiblePendienteAsync(
+        int idSolicitud,
+        int idUsuario,
+        int idTipoPartida,
+        int idModalidadPartida,
+        int idConfiguracionPartida,
+        CancellationToken ct = default) =>
+        Task.FromResult(Solicitudes
+            .Where(s => s.Id != idSolicitud
+                && s.IdUsuario != idUsuario
+                && s.Estado == EstadoSolicitudEmparejamiento.Pendiente
+                && s.IdTipoPartida == idTipoPartida
+                && s.IdModalidadPartida == idModalidadPartida
+                && s.IdConfiguracionPartida == idConfiguracionPartida)
+            .OrderBy(s => s.FechaSolicitud)
+            .ThenBy(s => s.Id)
+            .FirstOrDefault());
+
+    public Task<bool> ParametrosPartidaValidosAsync(
+        int idTipoPartida,
+        int idModalidadPartida,
+        int idConfiguracionPartida,
+        CancellationToken ct = default) =>
+        Task.FromResult(ParametrosValidos);
+
+    public Task AgregarEmparejamientoAsync(EmparejamientoNuevoDatos emparejamiento, CancellationToken ct = default)
+    {
+        Emparejamientos.Add(new EmparejamientoDatos(emparejamiento.IdSolicitud1, emparejamiento.IdPartida));
+        Emparejamientos.Add(new EmparejamientoDatos(emparejamiento.IdSolicitud2, emparejamiento.IdPartida));
+        return Task.CompletedTask;
+    }
+
     public FakeEmparejamientoRepository ConSolicitud(SolicitudEmparejamientoDatos solicitud)
     {
         Solicitudes.Add(solicitud);
@@ -187,6 +250,12 @@ public sealed class FakeEmparejamientoRepository : IEmparejamientoRepository
     public FakeEmparejamientoRepository ConEmparejamiento(int idSolicitud, int idPartida)
     {
         Emparejamientos.Add(new EmparejamientoDatos(idSolicitud, idPartida));
+        return this;
+    }
+
+    public FakeEmparejamientoRepository ConParametrosInvalidos()
+    {
+        ParametrosValidos = false;
         return this;
     }
 }

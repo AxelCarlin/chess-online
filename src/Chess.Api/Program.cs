@@ -2,6 +2,8 @@ using System.Text;
 using Chess.Api.Auth;
 using Chess.Api.Endpoints;
 using Chess.Application.Abstractions;
+using Chess.Application.CasosDeUso.Emparejamiento;
+using Chess.Application.CasosDeUso.Partidas;
 using Chess.Application.CasosDeUso.Usuarios;
 using Chess.Infrastructure;
 using Chess.Infrastructure.Persistence;
@@ -35,6 +37,15 @@ builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<JwtService>();
 builder.Services.AddScoped<RegistrarUsuario>();
 builder.Services.AddScoped<IniciarSesion>();
+
+// ---------- Matchmaking persistente (Fase 10) ----------
+// Casos de uso del flujo: solicitar (insert + cruce), cancelar y consultar.
+builder.Services.AddScoped<CrearPartida>();
+builder.Services.AddScoped<EmparejarSolicitudes>();
+builder.Services.AddScoped<SolicitarEmparejamiento>();
+builder.Services.AddScoped<CancelarSolicitudEmparejamiento>();
+builder.Services.AddScoped<ConsultarEstadoEmparejamiento>();
+builder.Services.AddScoped<ConsultarMiEmparejamiento>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -107,6 +118,7 @@ app.MapGet("/health", async (ChessDbContext db, CancellationToken cancellationTo
 
 app.MapModelHealth();
 app.MapAuthEndpoints();
+app.MapMatchmakingEndpoints();
 
 app.Run();
 

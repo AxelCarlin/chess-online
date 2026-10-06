@@ -32,6 +32,16 @@ public enum ErrorCode
 
     // ── Replay ─────────────────────────────────────────────────────────────
     MovimientoNoEncontrado,
+
+    // ── Identidad y matchmaking (Fase 10) ─────────────────────────────────
+    /// <summary>La petición no tiene un usuario autenticado.</summary>
+    UsuarioNoAutenticado,
+
+    /// <summary>El usuario autenticado no está activo (no puede usar el servicio).</summary>
+    UsuarioInactivo,
+
+    /// <summary>Los parámetros de partida solicitados no existen en los catálogos.</summary>
+    ParametrosPartidaInvalidos,
 }
 
 /// <summary>Error de aplicación: código + mensaje legible.</summary>

@@ -15,3 +15,10 @@ public sealed record SolicitudEmparejamientoDatos(
 
 /// <summary>Datos mínimos del emparejamiento resultante de una solicitud.</summary>
 public sealed record EmparejamientoDatos(int IdSolicitud, int IdPartida);
+
+/// <summary>Emparejamiento recién cruzado: dos solicitudes y la partida creada.</summary>
+public sealed record EmparejamientoNuevoDatos(
+    int IdSolicitud1,
+    int IdSolicitud2,
+    int IdPartida,
+    int IdUsuarioCrea);
