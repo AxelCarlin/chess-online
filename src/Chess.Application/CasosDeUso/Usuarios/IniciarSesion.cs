@@ -7,10 +7,11 @@ namespace Chess.Application.CasosDeUso.Usuarios;
 public sealed record IniciarSesionCommand(string Correo, string Contrasena);
 
 /// <summary>
-/// Valida credenciales contra el hash almacenado. Devuelve la identidad del
-/// usuario; la emisión de un token/establecimiento de sesión corresponde a la
-/// capa API (autenticación real queda fuera de esta fase). Un correo que no
-/// existe se reporta distinto a una contraseña incorrecta para poder debuggear.
+/// Valida credenciales contra el hash almacenado y devuelve la identidad del
+/// usuario; la emisión del token/establecimiento de sesión corresponde a la
+/// capa API. El fallo es genérico (Fase 9): un correo inexistente y una
+/// contraseña incorrecta producen exactamente el mismo error para no revelar
+/// qué parte de las credenciales falló y evitar enumeración de usuarios.
 /// </summary>
 public sealed class IniciarSesion
 {
@@ -28,19 +29,16 @@ public sealed class IniciarSesion
         CancellationToken ct = default)
     {
         var usuario = await _usuarios.BuscarPorCorreoAsync(
-            cmd.Correo.Trim().ToLowerInvariant(), ct).ConfigureAwait(false);
-        if (usuario is null)
-        {
-            return Result.Failure<UsuarioDto>(new(
-                ErrorCode.UsuarioInexistente,
-                "El usuario no existe."));
-        }
+            cmd.Correo?.Trim().ToLowerInvariant() ?? string.Empty, ct).ConfigureAwait(false);
 
-        if (!_hasher.VerificarContrasena(cmd.Contrasena, usuario.ContrasenaHash))
+        // Respuesta idéntica para correo inexistente o contraseña incorrecta:
+        // el cliente no debe poder distinguir cuál de las dos falló.
+        var contrasena = cmd.Contrasena ?? string.Empty;
+        if (usuario is null || !_hasher.VerificarContrasena(contrasena, usuario.ContrasenaHash))
         {
             return Result.Failure<UsuarioDto>(new(
                 ErrorCode.CredencialesInvalidas,
-                "Credenciales inválidas."));
+                "Correo o contraseña incorrectos."));
         }
 
         return Result.Success(new UsuarioDto(usuario.Id, usuario.Nombre, usuario.Correo));

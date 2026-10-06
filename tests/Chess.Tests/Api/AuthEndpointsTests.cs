@@ -1,0 +1,221 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Chess.Infrastructure.Persistence;
+using Chess.Tests.Infrastructure;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Chess.Tests.Api;
+
+/// <summary>
+/// Host de prueba de la API real (Program.cs) contra PostgreSQL con claves de
+/// test propias (secreto/emisor/audiencia deterministas, cadena de la BD real).
+/// </summary>
+public sealed class ApiPruebaFactory : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseSetting("ConnectionStrings:Chess", FixturePostgres.CadenaConexion);
+        builder.UseSetting("Jwt:Secret", "secreto-de-tests-ajedrez-online-2026-abcdef0123456789");
+        builder.UseSetting("Jwt:Issuer", "https://ajedrez.test");
+        builder.UseSetting("Jwt:Audience", "ajedrez-test-clientes");
+        builder.UseSetting("Jwt:ExpirationMinutes", "60");
+    }
+}
+
+/// <summary>
+/// Flujo HTTP real del registro → login → endpoint protegido, contra la API
+/// compuesta en Program.cs. La identidad autenticada debe proceder del JWT.
+/// </summary>
+[Collection("Postgres")]
+public sealed class AuthEndpointsTests : IClassFixture<ApiPruebaFactory>
+{
+    private const string PrefijoCorreos = "it-api-";
+
+    private readonly ApiPruebaFactory _fabrica;
+
+    public AuthEndpointsTests(ApiPruebaFactory fabrica) => _fabrica = fabrica;
+
+    private HttpClient CrearCliente() => _fabrica.CreateClient();
+
+    private static string CorreoUnico() => $"{PrefijoCorreos}{Guid.NewGuid():N}@correo.dev";
+
+    private static object DatosRegistro(string correo) =>
+        new { nombre = "Ana", correo, contrasena = "clave-#Segura1" };
+
+    [Fact]
+    public async Task Register_crea_usuario_y_no_devuelve_el_hash()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            var respuesta = await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correo));
+
+            Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
+            var cuerpo = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+            var usuario = cuerpo.GetProperty("usuario");
+            var idRegistrado = usuario.GetProperty("id").GetInt32();
+            Assert.True(idRegistrado > 0);
+            Assert.Equal("Ana", usuario.GetProperty("nombre").GetString());
+            Assert.Equal(correo, usuario.GetProperty("correo").GetString());
+
+            // El hash de la contraseña jamás se devuelve al cliente.
+            Assert.False(cuerpo.TryGetProperty("contrasenaHash", out _));
+            Assert.DoesNotContain("pbkdf2", cuerpo.GetRawText(), StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    [Fact]
+    public async Task Register_con_correo_duplicado_devuelve_conflict()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            var primero = await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correo));
+            Assert.Equal(HttpStatusCode.Created, primero.StatusCode);
+
+            var duplicado = await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correo));
+
+            Assert.Equal(HttpStatusCode.Conflict, duplicado.StatusCode);
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    [Fact]
+    public async Task Register_con_entrada_invalida_devuelve_bad_request()
+    {
+        using var cliente = CrearCliente();
+
+        var respuesta = await cliente.PostAsJsonAsync("/api/auth/register",
+            new { nombre = "A", correo = "no-es-un-correo", contrasena = "corta" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_con_credenciales_correctas_devuelve_token_jwt()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correo));
+
+            // El correo llega en mayúsculas: el login normaliza a minúsculas.
+            var respuesta = await cliente.PostAsJsonAsync("/api/auth/login",
+                new { correo = correo.ToUpperInvariant(), contrasena = "clave-#Segura1" });
+
+            Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+            var cuerpo = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+            var token = cuerpo.GetProperty("token").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(token));
+            Assert.True(cuerpo.TryGetProperty("expiraEn", out _));
+            Assert.Equal(correo, cuerpo.GetProperty("usuario").GetProperty("correo").GetString());
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    [Fact]
+    public async Task Login_invalido_devuelve_401_generico_en_ambos_casos()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correo));
+
+            // Contraseña incorrecta de un usuario que existe…
+            var contrasenaIncorrecta = await cliente.PostAsJsonAsync("/api/auth/login",
+                new { correo, contrasena = "clave-mal" });
+
+            // …y correo que no existe.
+            var correoInexistente = await cliente.PostAsJsonAsync("/api/auth/login",
+                new { correo = $"{PrefijoCorreos}{Guid.NewGuid():N}@correo.dev", contrasena = "clave-mal" });
+
+            Assert.Equal(HttpStatusCode.Unauthorized, contrasenaIncorrecta.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, correoInexistente.StatusCode);
+
+            // Respuesta idéntica: no revela cuál de las dos partes falló.
+            var cuerpoA = await contrasenaIncorrecta.Content.ReadAsStringAsync();
+            var cuerpoB = await correoInexistente.Content.ReadAsStringAsync();
+            Assert.Equal(cuerpoA, cuerpoB);
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    [Fact]
+    public async Task Me_sin_token_devuelve_401()
+    {
+        using var cliente = CrearCliente();
+
+        var respuesta = await cliente.GetAsync("/api/auth/me");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, respuesta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Me_con_token_devuelve_identidad_del_token_no_del_query()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            var registro = await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correo));
+            var idRegistrado = (await registro.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("usuario").GetProperty("id").GetInt32();
+
+            var login = await cliente.PostAsJsonAsync("/api/auth/login",
+                new { correo, contrasena = "clave-#Segura1" });
+            var token = (await login.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("token").GetString();
+
+            // El cliente intenta suplantar otra identidad con un query param…
+            var peticion = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me?idUsuario=999");
+            peticion.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            var respuesta = await cliente.SendAsync(peticion);
+
+            Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+            var cuerpo = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+
+            // …y la identidad sigue procediendo del token, no del query.
+            Assert.Equal(idRegistrado, cuerpo.GetProperty("idUsuario").GetInt32());
+            Assert.NotEqual(999, cuerpo.GetProperty("idUsuario").GetInt32());
+            Assert.Equal("Ana", cuerpo.GetProperty("nombre").GetString());
+            Assert.Equal(correo, cuerpo.GetProperty("correo").GetString());
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    private async Task LimpiarUsuariosAsync(params string[] correos)
+    {
+        using var scope = _fabrica.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var ids = await db.Usuarios
+            .Where(u => correos.Contains(u.Correo))
+            .Select(u => u.Id)
+            .ToListAsync();
+        await PruebasDatos.LimpiarAsync(db, idsUsuarios: ids);
+    }
+}

@@ -1,14 +1,69 @@
+using System.Text;
+using Chess.Api.Auth;
 using Chess.Api.Endpoints;
+using Chess.Application.Abstractions;
+using Chess.Application.CasosDeUso.Usuarios;
 using Chess.Infrastructure;
 using Chess.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Composición: EF Core + Npgsql registrados en Infrastructure.
 builder.Services.AddChessInfrastructure(builder.Configuration);
 
+// ---------- Autenticación JWT (Fase 9) ----------
+// El secreto vive en la configuración de ASP.NET Core, nunca en el código:
+// desarrollo en appsettings.Development.json; producción debe proveerlo por
+// variable de entorno (Jwt__Secret) o Secret Manager.
+var jwt = builder.Configuration.GetSection(JwtOptions.Seccion).Get<JwtOptions>() ?? new JwtOptions();
+if (string.IsNullOrWhiteSpace(jwt.Secret) || jwt.Secret.Length < JwtOptions.LongitudMinimaSecreto)
+{
+    throw new InvalidOperationException(
+        $"JWT no configurado: define 'Jwt:Secret' con al menos " +
+        $"{JwtOptions.LongitudMinimaSecreto} caracteres, 'Jwt:Issuer' y 'Jwt:Audience'. " +
+        "Desarrollo: appsettings.Development.json. Producción: variable de entorno o Secret Manager.");
+}
+if (string.IsNullOrWhiteSpace(jwt.Issuer) || string.IsNullOrWhiteSpace(jwt.Audience))
+{
+    throw new InvalidOperationException("JWT no configurado: define 'Jwt:Issuer' y 'Jwt:Audience'.");
+}
+
+builder.Services.AddSingleton(jwt);
+builder.Services.AddSingleton<JwtService>();
+builder.Services.AddScoped<RegistrarUsuario>();
+builder.Services.AddScoped<IniciarSesion>();
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        // Conserva los nombres cortos de claims (sub/email/name) para lectura
+        // directa desde la identidad autenticada (HttpContextCurrentUser).
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwt.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwt.Audience,
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Secret!)),
+        };
+    });
+builder.Services.AddAuthorization();
+
+// Identidad del usuario autenticado: se deriva del JWT, nunca del body/query.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
+
 var app = builder.Build();
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Endpoint técnico de infraestructura (no es funcional de negocio):
 // comprueba ASP.NET Core -> EF Core -> Npgsql -> PostgreSQL con una consulta real.
@@ -51,5 +106,9 @@ app.MapGet("/health", async (ChessDbContext db, CancellationToken cancellationTo
 });
 
 app.MapModelHealth();
+app.MapAuthEndpoints();
 
 app.Run();
+
+// Exposición del punto de entrada para los tests de integración (WebApplicationFactory).
+public partial class Program;

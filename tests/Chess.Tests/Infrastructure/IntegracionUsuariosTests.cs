@@ -101,7 +101,8 @@ public class IntegracionUsuariosTests
             new IniciarSesionCommand($"it-no-existe-{PruebasDatos.SufijoUnico()}@correo.dev", "x"));
 
         Assert.True(resultado.IsFailure);
-        Assert.Equal(ErrorCode.UsuarioInexistente, resultado.Error!.Value.Code);
+        // Fase 9: el fallo de login es genérico, no distingue correo inexistente.
+        Assert.Equal(ErrorCode.CredencialesInvalidas, resultado.Error!.Value.Code);
     }
 
     [Fact]
