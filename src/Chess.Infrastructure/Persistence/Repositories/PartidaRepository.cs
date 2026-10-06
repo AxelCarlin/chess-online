@@ -1,0 +1,136 @@
+using Chess.Application.Abstractions.Persistence;
+using Chess.Application.Catalogos;
+using Chess.Infrastructure.Persistence.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace Chess.Infrastructure.Persistence.Repositories;
+
+/// <summary>
+/// Persistencia de partidas y participantes sobre <c>Partida</c> y
+/// <c>ParticipantePartida</c>. Las operaciones de escritura de un mismo caso de
+/// uso (crear + participantes, movimiento + finalización) corren dentro de la
+/// transacción que delimita <see cref="ITransaccionBaseDatos"/>; cada método
+/// guarda sus propios cambios dentro de esa transacción compartida.
+/// </summary>
+public sealed class PartidaRepository : IPartidaRepository
+{
+    private readonly ChessDbContext _db;
+
+    public PartidaRepository(ChessDbContext db) => _db = db;
+
+    public async Task<PartidaDatos?> ObtenerPorIdAsync(int idPartida, CancellationToken ct = default)
+    {
+        var entidad = await _db.Partidas
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == idPartida, ct)
+            .ConfigureAwait(false);
+
+        return entidad is null ? null : APartidaDatos(entidad);
+    }
+
+    public async Task<int> AgregarAsync(PartidaDatos partida, CancellationToken ct = default)
+    {
+        var entidad = new PartidaEntity
+        {
+            Codigo = partida.Codigo,
+            FechaInicio = partida.FechaInicio,
+            FechaFin = partida.FechaFin,
+            FechaCreacion = DateTime.UtcNow,
+            Estatus = 1,
+            IdUsuarioCrea = partida.IdUsuarioCrea,
+            IdTipoPartida = partida.IdTipoPartida,
+            IdModalidadPartida = partida.IdModalidadPartida,
+            IdEstadoPartida = (int)partida.Estado,
+            IdResultadoPartida = partida.Resultado is null ? null : (int)partida.Resultado,
+            IdMotivoFinalizacionPartida = partida.MotivoFinalizacion is null ? null : (int)partida.MotivoFinalizacion,
+            IdConfiguracionPartida = partida.IdConfiguracionPartida,
+        };
+
+        _db.Partidas.Add(entidad);
+        await _db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return entidad.Id;
+    }
+
+    public async Task ActualizarAsync(PartidaDatos partida, CancellationToken ct = default)
+    {
+        // Se carga con tracking para modificar la entidad y persistir con un
+        // único SaveChanges (las columnas de auditoría las administra el
+        // repositorio; IdUsuarioModifica usa al creador mientras no exista
+        // identidad real — decisión que se revisa con la fase de API/auth).
+        var entidad = await _db.Partidas.FirstAsync(p => p.Id == partida.Id, ct).ConfigureAwait(false);
+
+        entidad.FechaInicio = partida.FechaInicio;
+        entidad.FechaFin = partida.FechaFin;
+        entidad.IdEstadoPartida = (int)partida.Estado;
+        entidad.IdResultadoPartida = partida.Resultado is null ? null : (int)partida.Resultado;
+        entidad.IdMotivoFinalizacionPartida = partida.MotivoFinalizacion is null ? null : (int)partida.MotivoFinalizacion;
+        entidad.FechaModificacion = DateTime.UtcNow;
+        entidad.IdUsuarioModifica = partida.IdUsuarioCrea;
+
+        await _db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task AgregarParticipanteAsync(ParticipantePartidaDatos participante, CancellationToken ct = default)
+    {
+        var entidad = new ParticipantePartidaEntity
+        {
+            IdPartida = participante.IdPartida,
+            IdUsuario = participante.IdUsuario,
+            IdColorPieza = Mapeos.ColorAId(participante.Color),
+            FechaCreacion = DateTime.UtcNow,
+            Estatus = 1,
+            IdUsuarioCrea = participante.IdUsuario,
+        };
+
+        _db.ParticipantesPartida.Add(entidad);
+        await _db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<ParticipantePartidaDatos?> ObtenerParticipanteAsync(
+        int idPartida,
+        int idUsuario,
+        CancellationToken ct = default)
+    {
+        var entidad = await _db.ParticipantesPartida
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.IdPartida == idPartida && p.IdUsuario == idUsuario, ct)
+            .ConfigureAwait(false);
+
+        return entidad is null
+            ? null
+            : new ParticipantePartidaDatos(entidad.IdPartida, entidad.IdUsuario, Mapeos.IdAColor(entidad.IdColorPieza));
+    }
+
+    public async Task<List<ParticipacionPartidaDatos>> ObtenerParticipacionesPorUsuarioAsync(
+        int idUsuario,
+        CancellationToken ct = default)
+    {
+        var filas = await (from pp in _db.ParticipantesPartida.AsNoTracking()
+                           join p in _db.Partidas.AsNoTracking() on pp.IdPartida equals p.Id
+                           where pp.IdUsuario == idUsuario
+                           orderby p.Id descending
+                           select new { Partida = p, Participante = pp })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return filas
+            .Select(f => new ParticipacionPartidaDatos(
+                APartidaDatos(f.Partida),
+                Mapeos.IdAColor(f.Participante.IdColorPieza)))
+            .ToList();
+    }
+
+    private static PartidaDatos APartidaDatos(PartidaEntity e) =>
+        new(
+            e.Id,
+            e.Codigo,
+            e.IdTipoPartida,
+            e.IdModalidadPartida,
+            e.IdConfiguracionPartida,
+            (EstadoPartida)e.IdEstadoPartida,
+            e.IdResultadoPartida is null ? null : (ResultadoPartida)e.IdResultadoPartida,
+            e.IdMotivoFinalizacionPartida is null ? null : (MotivoFinalizacionPartida)e.IdMotivoFinalizacionPartida,
+            e.FechaInicio,
+            e.FechaFin,
+            e.IdUsuarioCrea);
+}

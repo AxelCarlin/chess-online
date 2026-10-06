@@ -15,7 +15,7 @@ public class CrearPartidaTests
         var usuarios = new FakeUsuarioRepository()
             .ConUsuario(2, "blanco@correo.dev", "fake:x")
             .ConUsuario(3, "negro@correo.dev", "fake:x");
-        var caso = new CrearPartida(partidas, usuarios);
+        var caso = new CrearPartida(partidas, usuarios, new FakeTransaccionBaseDatos());
 
         var resultado = await caso.EjecutarAsync(new CrearPartidaCommand(2, 3, 1, 1, 1, 1));
 
@@ -39,7 +39,7 @@ public class CrearPartidaTests
     public async Task Crear_partida_con_mismo_jugador_devuelve_error()
     {
         var usuarios = new FakeUsuarioRepository().ConUsuario(2, "jugador@correo.dev", "fake:x");
-        var caso = new CrearPartida(new FakePartidaRepository(), usuarios);
+        var caso = new CrearPartida(new FakePartidaRepository(), usuarios, new FakeTransaccionBaseDatos());
 
         var resultado = await caso.EjecutarAsync(new CrearPartidaCommand(2, 2, 1, 1, 1, 1));
 
@@ -52,7 +52,7 @@ public class CrearPartidaTests
     {
         var usuarios = new FakeUsuarioRepository().ConUsuario(2, "blanco@correo.dev", "fake:x");
         var partidas = new FakePartidaRepository();
-        var caso = new CrearPartida(partidas, usuarios);
+        var caso = new CrearPartida(partidas, usuarios, new FakeTransaccionBaseDatos());
 
         var resultado = await caso.EjecutarAsync(new CrearPartidaCommand(2, 3, 1, 1, 1, 1));
 

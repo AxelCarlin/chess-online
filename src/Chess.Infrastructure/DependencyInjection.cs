@@ -1,4 +1,8 @@
+using Chess.Application.Abstractions;
+using Chess.Application.Abstractions.Persistence;
 using Chess.Infrastructure.Persistence;
+using Chess.Infrastructure.Persistence.Repositories;
+using Chess.Infrastructure.Seguridad;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,8 +21,25 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        // Database-first: columnas "timestamp without time zone". Npgsql (desde
+        // la v6) rechaza escribir DateTime con Kind=Utc en ese tipo; se conserva
+        // el comportamiento previo (ignora Kind) para todo el host que componga
+        // Infrastructure (API y tests) y así no acoplar el esquema a timestamptz.
+        AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+
         services.AddDbContext<ChessDbContext>(options =>
             options.UseNpgsql(BuildConnectionString(configuration)));
+
+        // Repositorios orientados a los casos de uso. Scoped para compartir el
+        // mismo DbContext y correr dentro de la misma transacción relacional.
+        services.AddScoped<IUsuarioRepository, UsuarioRepository>();
+        services.AddScoped<IPartidaRepository, PartidaRepository>();
+        services.AddScoped<IMovimientoRepository, MovimientoRepository>();
+        services.AddScoped<IEmparejamientoRepository, EmparejamientoRepository>();
+        services.AddScoped<ITransaccionBaseDatos, TransaccionBaseDatos>();
+
+        // Hashing real de contraseñas (PBKDF2) para registro/login.
+        services.AddScoped<IContrasenaHasher, ContrasenaHasher>();
 
         return services;
     }

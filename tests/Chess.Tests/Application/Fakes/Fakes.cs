@@ -13,6 +13,17 @@ public sealed class FakeContrasenaHasher : IContrasenaHasher
     public bool VerificarContrasena(string contrasena, string hash) => hash == $"fake:{contrasena}";
 }
 
+/// <summary>
+/// Fake de transacciones: ejecuta la operación sin transacción real (los fakes
+/// en memoria son atómicos por naturaleza). La implementación de infraestructura
+/// materializa el límite transaccional con BeginTransaction de EF Core.
+/// </summary>
+public sealed class FakeTransaccionBaseDatos : ITransaccionBaseDatos
+{
+    public Task<T> EjecutarEnTransaccionAsync<T>(Func<Task<T>> operacion, CancellationToken ct = default) =>
+        operacion();
+}
+
 /// <summary>Fake en memoria de <see cref="IUsuarioRepository"/>.</summary>
 public sealed class FakeUsuarioRepository : IUsuarioRepository
 {

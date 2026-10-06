@@ -23,8 +23,9 @@ public class RealizarMovimientoTests
 
     private static RealizarMovimiento CrearCaso(
         FakePartidaRepository partidas,
-        FakeMovimientoRepository? movimientos = null) =>
-        new(partidas, movimientos ?? new FakeMovimientoRepository());
+        FakeMovimientoRepository? movimientos = null,
+        ITransaccionBaseDatos? transacciones = null) =>
+        new(partidas, movimientos ?? new FakeMovimientoRepository(), transacciones ?? new FakeTransaccionBaseDatos());
 
     [Fact]
     public async Task Movimiento_valido_aplica_y_persiste_el_movimiento()

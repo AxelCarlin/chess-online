@@ -24,11 +24,16 @@ public sealed class CrearPartida
 {
     private readonly IPartidaRepository _partidas;
     private readonly IUsuarioRepository _usuarios;
+    private readonly ITransaccionBaseDatos _transacciones;
 
-    public CrearPartida(IPartidaRepository partidas, IUsuarioRepository usuarios)
+    public CrearPartida(
+        IPartidaRepository partidas,
+        IUsuarioRepository usuarios,
+        ITransaccionBaseDatos transacciones)
     {
         _partidas = partidas;
         _usuarios = usuarios;
+        _transacciones = transacciones;
     }
 
     public async Task<Result<PartidaEstadoDto>> EjecutarAsync(
@@ -60,33 +65,42 @@ public sealed class CrearPartida
 
         var ahora = DateTime.UtcNow;
         var codigo = GenerarCodigo();
-        var idPartida = await _partidas.AgregarAsync(new PartidaDatos(
-            Id: 0,
-            Codigo: codigo,
-            IdTipoPartida: cmd.IdTipoPartida,
-            IdModalidadPartida: cmd.IdModalidadPartida,
-            IdConfiguracionPartida: cmd.IdConfiguracionPartida,
-            Estado: EstadoPartida.EnCurso,
-            Resultado: null,
-            MotivoFinalizacion: null,
-            FechaInicio: ahora,
-            FechaFin: null,
-            IdUsuarioCrea: cmd.IdUsuarioCrea), ct).ConfigureAwait(false);
-
-        await _partidas.AgregarParticipanteAsync(
-            new ParticipantePartidaDatos(idPartida, cmd.IdUsuarioBlanco, Color.White), ct).ConfigureAwait(false);
-        await _partidas.AgregarParticipanteAsync(
-            new ParticipantePartidaDatos(idPartida, cmd.IdUsuarioNegro, Color.Black), ct).ConfigureAwait(false);
 
         var tablero = Game.Initial();
-        return Result.Success(PartidaEstadoDto.DesdeTablero(
-            tablero,
-            idPartida,
-            codigo,
-            EstadoPartida.EnCurso,
-            resultado: null,
-            motivo: null,
-            colorDelUsuario: null));
+
+        // Partida + dos participantes: tres escrituras que se persisten de
+        // forma atómica (sin partida huérfana si falla un participante).
+        var dto = await _transacciones.EjecutarEnTransaccionAsync(async () =>
+        {
+            var idPartida = await _partidas.AgregarAsync(new PartidaDatos(
+                Id: 0,
+                Codigo: codigo,
+                IdTipoPartida: cmd.IdTipoPartida,
+                IdModalidadPartida: cmd.IdModalidadPartida,
+                IdConfiguracionPartida: cmd.IdConfiguracionPartida,
+                Estado: EstadoPartida.EnCurso,
+                Resultado: null,
+                MotivoFinalizacion: null,
+                FechaInicio: ahora,
+                FechaFin: null,
+                IdUsuarioCrea: cmd.IdUsuarioCrea), ct).ConfigureAwait(false);
+
+            await _partidas.AgregarParticipanteAsync(
+                new ParticipantePartidaDatos(idPartida, cmd.IdUsuarioBlanco, Color.White), ct).ConfigureAwait(false);
+            await _partidas.AgregarParticipanteAsync(
+                new ParticipantePartidaDatos(idPartida, cmd.IdUsuarioNegro, Color.Black), ct).ConfigureAwait(false);
+
+            return PartidaEstadoDto.DesdeTablero(
+                tablero,
+                idPartida,
+                codigo,
+                EstadoPartida.EnCurso,
+                resultado: null,
+                motivo: null,
+                colorDelUsuario: null);
+        }, ct).ConfigureAwait(false);
+
+        return Result.Success(dto);
     }
 
     /// <summary>Código corto legible. La unicidad la garantiza la BD (columna única).</summary>

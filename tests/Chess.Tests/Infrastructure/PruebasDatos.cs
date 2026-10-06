@@ -1,0 +1,111 @@
+using Chess.Infrastructure.Persistence;
+using Chess.Infrastructure.Persistence.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace Chess.Tests.Infrastructure;
+
+/// <summary>
+/// Datos de soporte para los tests de integración: filas que el seed no crea
+/// (configuraciones y usuarios de prueba) y limpieza en orden de FKs.
+/// </summary>
+internal static class PruebasDatos
+{
+    /// <summary>Sufijo único por ejecución (emails/códigos no colisionan entre runs).</summary>
+    public static string SufijoUnico() => Guid.NewGuid().ToString("N")[..12];
+
+    /// <summary>Código de partida único sin depender del caso de uso (formato 8 hex).</summary>
+    public static string CodigoPartidaUnico() =>
+        $"{Convert.ToHexString(Guid.NewGuid().ToByteArray())[..8].ToLowerInvariant()}";
+
+    public static async Task<int> CrearUsuarioAsync(
+        ChessDbContext db,
+        string correo,
+        CancellationToken ct = default)
+    {
+        var entidad = new UsuarioEntity
+        {
+            Nombre = "Usuario " + correo,
+            Correo = correo,
+            ContrasenaHash = $"hash-{correo}",
+            IdEstadoUsuario = 1,
+            IdUsuarioCrea = 1,
+            FechaCreacion = DateTime.UtcNow,
+            Estatus = 1,
+        };
+
+        db.Usuarios.Add(entidad);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return entidad.Id;
+    }
+
+    /// <summary>ConfiguracionPartida es dato de ejecución (no se seedea): se crea una fila válida.</summary>
+    public static async Task<int> CrearConfiguracionAsync(
+        ChessDbContext db,
+        CancellationToken ct = default)
+    {
+        var entidad = new ConfiguracionPartidaEntity
+        {
+            TiempoInicial = 600,
+            Incremento = 0,
+            IdModalidadTiempo = 1,
+            IdUsuarioCrea = 1,
+            FechaCreacion = DateTime.UtcNow,
+            Estatus = 1,
+        };
+
+        db.ConfiguracionesPartida.Add(entidad);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return entidad.Id;
+    }
+
+    /// <summary>
+    /// Elimina las filas creadas por el test en orden de FKs: movimientos →
+    /// emparejamientos → participantes → partida → solicitudes → configuraciones
+    /// → usuarios. Cada lista es opcional.
+    /// </summary>
+    public static async Task LimpiarAsync(
+        ChessDbContext db,
+        int? idPartida = null,
+        IEnumerable<int>? idsSolicitudes = null,
+        IEnumerable<int>? idsUsuarios = null,
+        IEnumerable<int>? idsConfiguraciones = null,
+        CancellationToken ct = default)
+    {
+        if (idPartida is { } pid)
+        {
+            await db.Movimientos.Where(m => m.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+            await db.Emparejamientos.Where(e => e.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+            await db.ParticipantesPartida.Where(p => p.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+            await db.Partidas.Where(p => p.Id == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+        }
+
+        if (idsSolicitudes is not null)
+        {
+            var lista = idsSolicitudes.ToArray();
+            if (lista.Length > 0)
+            {
+                await db.Emparejamientos.Where(e => lista.Contains(e.IdSolicitudEmparejamiento1) || lista.Contains(e.IdSolicitudEmparejamiento2))
+                    .ExecuteDeleteAsync(ct).ConfigureAwait(false);
+                await db.SolicitudesEmparejamiento.Where(s => lista.Contains(s.Id)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+            }
+        }
+
+        if (idsConfiguraciones is not null)
+        {
+            var lista = idsConfiguraciones.ToArray();
+            if (lista.Length > 0)
+            {
+                await db.ConfiguracionesPartida.Where(c => lista.Contains(c.Id)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+            }
+        }
+
+        if (idsUsuarios is not null)
+        {
+            var lista = idsUsuarios.ToArray();
+            if (lista.Length > 0)
+            {
+                await db.Usuarios.Where(u => lista.Contains(u.Id)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+            }
+        }
+    }
+}

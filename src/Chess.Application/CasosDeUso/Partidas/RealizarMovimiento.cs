@@ -16,19 +16,25 @@ public sealed record RealizarMovimientoCommand(
 /// <summary>
 /// Aplica una jugada usando el motor de Chess.Domain (las reglas NO se duplican
 /// aquí). Flujo: cargar partida y participante → reconstruir tablero desde el
-/// último FEN → validar en el dominio → aplicar → persistir el movimiento con
-/// su FEN resultante → finalizar la partida si el tablero terminó (jaque mate
-/// o ahogado). Errores de negocio regresan <see cref="Result"/>, sin excepciones.
+/// último FEN → validar en el dominio → aplicar → persistir (en una transacción)
+/// el movimiento con su FEN resultante y, si el tablero terminó (jaque mate o
+/// ahogado), finalizar la partida. Errores de negocio regresan
+/// <see cref="Result"/>, sin excepciones.
 /// </summary>
 public sealed class RealizarMovimiento
 {
     private readonly IPartidaRepository _partidas;
     private readonly IMovimientoRepository _movimientos;
+    private readonly ITransaccionBaseDatos _transacciones;
 
-    public RealizarMovimiento(IPartidaRepository partidas, IMovimientoRepository movimientos)
+    public RealizarMovimiento(
+        IPartidaRepository partidas,
+        IMovimientoRepository movimientos,
+        ITransaccionBaseDatos transacciones)
     {
         _partidas = partidas;
         _movimientos = movimientos;
+        _transacciones = transacciones;
     }
 
     public async Task<Result<PartidaEstadoDto>> EjecutarAsync(
@@ -107,36 +113,45 @@ public sealed class RealizarMovimiento
 
         var siguiente = tablero.MakeMove(jugada);
 
-        var ultimo = await _movimientos.ObtenerUltimoAsync(partida.Id, ct).ConfigureAwait(false);
-        await _movimientos.AgregarAsync(new MovimientoDatos(
-            IdPartida: partida.Id,
-            Numero: (ultimo?.Numero ?? 0) + 1,
-            Notacion: jugada.ToUci(),
-            Fen: siguiente.ToFen(),
-            IdUsuario: cmd.IdUsuario,
-            Color: participante.Color,
-            TipoMovimiento: ClasificarTipoMovimiento(jugada),
-            CasillaOrigen: origen.Name,
-            CasillaDestino: destino.Name,
-            Promocion: jugada.Promotion), ct).ConfigureAwait(false);
-
-        // El tablero decide fin de partida: jaque mate o ahogado. Otras formas
-        // de terminar (abandono, tiempo) se adjudican en sus casos de uso.
-        var partidaActualizada = partida;
-        if (siguiente.IsTerminated)
+        // Persistencia atómica de la jugada y de la eventual finalización:
+        // si falla cualquiera de las dos, la transacción revierte ambas y la
+        // posición viva (FEN del último movimiento) queda coherente con el
+        // estado de la partida.
+        var estado = await _transacciones.EjecutarEnTransaccionAsync(async () =>
         {
-            partidaActualizada = FinalizarPorTablero(partida, siguiente);
-            await _partidas.ActualizarAsync(partidaActualizada, ct).ConfigureAwait(false);
-        }
+            var ultimo = await _movimientos.ObtenerUltimoAsync(partida.Id, ct).ConfigureAwait(false);
+            await _movimientos.AgregarAsync(new MovimientoDatos(
+                IdPartida: partida.Id,
+                Numero: (ultimo?.Numero ?? 0) + 1,
+                Notacion: jugada.ToUci(),
+                Fen: siguiente.ToFen(),
+                IdUsuario: cmd.IdUsuario,
+                Color: participante.Color,
+                TipoMovimiento: ClasificarTipoMovimiento(jugada),
+                CasillaOrigen: origen.Name,
+                CasillaDestino: destino.Name,
+                Promocion: jugada.Promotion), ct).ConfigureAwait(false);
 
-        return Result.Success(PartidaEstadoDto.DesdeTablero(
-            siguiente,
-            partidaActualizada.Id,
-            partidaActualizada.Codigo,
-            partidaActualizada.Estado,
-            partidaActualizada.Resultado,
-            partidaActualizada.MotivoFinalizacion,
-            participante.Color));
+            // El tablero decide fin de partida: jaque mate o ahogado. Otras
+            // formas de terminar (abandono, tiempo) se adjudican en sus casos.
+            var partidaActualizada = partida;
+            if (siguiente.IsTerminated)
+            {
+                partidaActualizada = FinalizarPorTablero(partida, siguiente);
+                await _partidas.ActualizarAsync(partidaActualizada, ct).ConfigureAwait(false);
+            }
+
+            return PartidaEstadoDto.DesdeTablero(
+                siguiente,
+                partidaActualizada.Id,
+                partidaActualizada.Codigo,
+                partidaActualizada.Estado,
+                partidaActualizada.Resultado,
+                partidaActualizada.MotivoFinalizacion,
+                participante.Color);
+        }, ct).ConfigureAwait(false);
+
+        return Result.Success(estado);
     }
 
     private static TipoMovimiento ClasificarTipoMovimiento(Move jugada) =>

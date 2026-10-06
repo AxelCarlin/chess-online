@@ -1,0 +1,298 @@
+using Chess.Application.Abstractions;
+using Chess.Application.Abstractions.Persistence;
+using Chess.Application.CasosDeUso.Historial;
+using Chess.Application.CasosDeUso.Partidas;
+using Chess.Application.Catalogos;
+using Chess.Domain;
+using Chess.Infrastructure.Persistence;
+using Chess.Infrastructure.Persistence.Repositories;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Chess.Tests.Infrastructure;
+
+[Collection("Postgres")]
+public class IntegracionPartidasTests
+{
+    private readonly FixturePostgres _fixture;
+
+    public IntegracionPartidasTests(FixturePostgres fixture) => _fixture = fixture;
+
+    // FENs validados con el motor en Fase 7 (secuencia real del mate del pastor).
+    private const string DespuesE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+    private const string MatePastorFinal = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3";
+
+    [Fact]
+    public async Task Crear_partida_persiste_partida_participantes_y_aparece_en_historial()
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var usuarios = scope.ServiceProvider.GetRequiredService<IUsuarioRepository>();
+        var partidas = scope.ServiceProvider.GetRequiredService<IPartidaRepository>();
+
+        var suf = PruebasDatos.SufijoUnico();
+        var idBlanco = await PruebasDatos.CrearUsuarioAsync(db, $"blanco-{suf}@correo.dev");
+        var idNegro = await PruebasDatos.CrearUsuarioAsync(db, $"negro-{suf}@correo.dev");
+        var idConfig = await PruebasDatos.CrearConfiguracionAsync(db);
+
+        var transaccion = scope.ServiceProvider.GetRequiredService<ITransaccionBaseDatos>();
+        var caso = new CrearPartida(partidas, usuarios, transaccion);
+        int? idPartida = null;
+        try
+        {
+            var resultado = await caso.EjecutarAsync(
+                new CrearPartidaCommand(idBlanco, idNegro, 1, 1, idConfig, 1));
+
+            Assert.True(resultado.IsSuccess);
+            idPartida = resultado.Value!.IdPartida;
+            Assert.Matches("^[0-9a-f]{8}$", resultado.Value.Codigo);
+            Assert.Equal(Fen.Initial, resultado.Value.Fen);
+            Assert.Equal(EstadoPartida.EnCurso, resultado.Value.Estado);
+
+            var partida = await partidas.ObtenerPorIdAsync(idPartida.Value);
+            Assert.NotNull(partida);
+            Assert.Equal(EstadoPartida.EnCurso, partida!.Estado);
+            Assert.Equal(resultado.Value.Codigo, partida.Codigo);
+
+            var blanco = await partidas.ObtenerParticipanteAsync(idPartida.Value, idBlanco);
+            var negro = await partidas.ObtenerParticipanteAsync(idPartida.Value, idNegro);
+            Assert.Equal(Color.White, blanco!.Color);
+            Assert.Equal(Color.Black, negro!.Color);
+
+            var historial = await new ConsultarPartidasUsuario(partidas)
+                .EjecutarAsync(new ConsultarPartidasUsuarioCommand(idBlanco));
+            Assert.True(historial.IsSuccess);
+            var partidaHistorial = Assert.Single(historial.Value!);
+            Assert.Equal(idPartida.Value, partidaHistorial.IdPartida);
+        }
+        finally
+        {
+            await PruebasDatos.LimpiarAsync(
+                db, idPartida,
+                idsUsuarios: [idBlanco, idNegro],
+                idsConfiguraciones: [idConfig]);
+        }
+    }
+
+    [Fact]
+    public async Task Movimiento_persiste_con_uci_casillas_y_fen_y_mantiene_partida_en_curso()
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var partidas = scope.ServiceProvider.GetRequiredService<IPartidaRepository>();
+        var movimientos = scope.ServiceProvider.GetRequiredService<IMovimientoRepository>();
+        var transaccion = scope.ServiceProvider.GetRequiredService<ITransaccionBaseDatos>();
+
+        var (idPartida, idBlanco, idNegro, idConfig) = await PrepararPartidaAsync(scope);
+        try
+        {
+            var caso = new RealizarMovimiento(partidas, movimientos, transaccion);
+            var resultado = await caso.EjecutarAsync(new RealizarMovimientoCommand(idPartida, idBlanco, "e2", "e4"));
+
+            Assert.True(resultado.IsSuccess);
+            Assert.Equal(DespuesE4, resultado.Value!.Fen);
+            Assert.Equal(EstadoPartida.EnCurso, resultado.Value.Estado);
+            Assert.False(resultado.Value.Terminada);
+
+            var guardado = Assert.Single(await movimientos.ObtenerPorIdPartidaAsync(idPartida));
+            Assert.Equal("e2e4", guardado.Notacion);
+            Assert.Equal(DespuesE4, guardado.Fen);
+            Assert.Equal("e2", guardado.CasillaOrigen);
+            Assert.Equal("e4", guardado.CasillaDestino);
+            Assert.Equal(Color.White, guardado.Color);
+            Assert.Equal(TipoMovimiento.Normal, guardado.TipoMovimiento);
+
+            // La reconstrucción de posición (FEN del último movimiento) también
+            // funciona leyendo desde la base real.
+            var ultimo = await movimientos.ObtenerUltimoAsync(idPartida);
+            Assert.NotNull(ultimo);
+            Assert.Equal(DespuesE4, ultimo!.Fen);
+        }
+        finally
+        {
+            await PruebasDatos.LimpiarAsync(db, idPartida, idsUsuarios: [idBlanco, idNegro], idsConfiguraciones: [idConfig]);
+        }
+    }
+
+    [Fact]
+    public async Task Mate_del_pastor_transita_partida_a_finalizada_con_resultado()
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var partidas = scope.ServiceProvider.GetRequiredService<IPartidaRepository>();
+        var movimientos = scope.ServiceProvider.GetRequiredService<IMovimientoRepository>();
+        var transaccion = scope.ServiceProvider.GetRequiredService<ITransaccionBaseDatos>();
+
+        var (idPartida, idBlanco, idNegro, idConfig) = await PrepararPartidaAsync(scope);
+        try
+        {
+            var caso = new RealizarMovimiento(partidas, movimientos, transaccion);
+
+            // 1.f3 y 2.g4: partida sigue EN CURSO.
+            var f3 = await caso.EjecutarAsync(new RealizarMovimientoCommand(idPartida, idBlanco, "f2", "f3"));
+            var e5 = await caso.EjecutarAsync(new RealizarMovimientoCommand(idPartida, idNegro, "e7", "e5"));
+            var g4 = await caso.EjecutarAsync(new RealizarMovimientoCommand(idPartida, idBlanco, "g2", "g4"));
+            Assert.All(new[] { f3, e5, g4 }, r => Assert.True(r.IsSuccess));
+            Assert.Equal(EstadoPartida.EnCurso, g4.Value!.Estado);
+
+            // 3.…Dh4#: el tablero decide fin de partida.
+            var mate = await caso.EjecutarAsync(new RealizarMovimientoCommand(idPartida, idNegro, "d8", "h4"));
+            Assert.True(mate.IsSuccess);
+            Assert.Equal(MatePastorFinal, mate.Value!.Fen);
+            Assert.True(mate.Value.Terminada);
+            Assert.Equal(EstadoPartida.Finalizada, mate.Value.Estado);
+            Assert.Equal(ResultadoPartida.VictoriaNegras, mate.Value.Resultado);
+            Assert.Equal(MotivoFinalizacionPartida.JaqueMate, mate.Value.Motivo);
+
+            // La partida quedó finalizada en la base con resultado y motivo.
+            var partida = await partidas.ObtenerPorIdAsync(idPartida);
+            Assert.NotNull(partida);
+            Assert.Equal(EstadoPartida.Finalizada, partida!.Estado);
+            Assert.Equal(ResultadoPartida.VictoriaNegras, partida.Resultado);
+            Assert.Equal(MotivoFinalizacionPartida.JaqueMate, partida.MotivoFinalizacion);
+            Assert.NotNull(partida.FechaFin);
+
+            // Cuatro movimientos persistidos; el FEN del último es el del mate.
+            var registrados = await movimientos.ObtenerPorIdPartidaAsync(idPartida);
+            Assert.Equal(4, registrados.Count);
+            Assert.Equal(MatePastorFinal, registrados[^1].Fen);
+            Assert.Equal("d8h4", registrados[^1].Notacion);
+
+            // La transición EN CURSO → FINALIZADA bloquea nuevas jugadas.
+            var bloqueado = await caso.EjecutarAsync(new RealizarMovimientoCommand(idPartida, idNegro, "e7", "e6"));
+            Assert.True(bloqueado.IsFailure);
+            Assert.Equal(ErrorCode.PartidaTerminada, bloqueado.Error!.Value.Code);
+        }
+        finally
+        {
+            await PruebasDatos.LimpiarAsync(db, idPartida, idsUsuarios: [idBlanco, idNegro], idsConfiguraciones: [idConfig]);
+        }
+    }
+
+    [Fact]
+    public async Task Abandono_y_finalizacion_de_sistema_persisten_finalizada()
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var partidas = scope.ServiceProvider.GetRequiredService<IPartidaRepository>();
+        var usuarios = scope.ServiceProvider.GetRequiredService<IUsuarioRepository>();
+        var transaccion = scope.ServiceProvider.GetRequiredService<ITransaccionBaseDatos>();
+
+        var suf = PruebasDatos.SufijoUnico();
+        var idBlanco = await PruebasDatos.CrearUsuarioAsync(db, $"blanco-{suf}@correo.dev");
+        var idNegro = await PruebasDatos.CrearUsuarioAsync(db, $"negro-{suf}@correo.dev");
+        var idConfig = await PruebasDatos.CrearConfiguracionAsync(db);
+        var creador = new CrearPartida(partidas, usuarios, transaccion);
+        var creada = await creador.EjecutarAsync(new CrearPartidaCommand(idBlanco, idNegro, 1, 1, idConfig, 1));
+        var idPartida = creada.Value!.IdPartida;
+
+        try
+        {
+            // Abandono de blancas → victoria de negras por abandono.
+            var abandono = new AbandonarPartida(partidas);
+            var resultado = await abandono.EjecutarAsync(new AbandonarPartidaCommand(idPartida, idBlanco));
+            Assert.True(resultado.IsSuccess);
+
+            var trasAbandono = await partidas.ObtenerPorIdAsync(idPartida);
+            Assert.Equal(EstadoPartida.Finalizada, trasAbandono!.Estado);
+            Assert.Equal(ResultadoPartida.VictoriaNegras, trasAbandono.Resultado);
+            Assert.Equal(MotivoFinalizacionPartida.Abandono, trasAbandono.MotivoFinalizacion);
+
+            // Un usuario que no participa no puede finalizar: se valida en una
+            // partida EN CURSO (sobre la ya finalizada el caso devolvería
+            // PartidaTerminada antes de comprobar al participante).
+            var segunda = await creador.EjecutarAsync(new CrearPartidaCommand(idBlanco, idNegro, 1, 1, idConfig, 1));
+            var idSegunda = segunda.Value!.IdPartida;
+            var ajeno = await PruebasDatos.CrearUsuarioAsync(db, $"ajeno-{suf}@correo.dev");
+            var finalizador = new FinalizarPartida(partidas);
+            try
+            {
+                var noParticipa = await finalizador.EjecutarAsync(new FinalizarPartidaCommand(
+                    idSegunda, ResultadoPartida.Tablas, MotivoFinalizacionPartida.Tablas, ajeno));
+                Assert.True(noParticipa.IsFailure);
+                Assert.Equal(ErrorCode.UsuarioNoParticipante, noParticipa.Error!.Value.Code);
+
+                // Adjudicación de sistema (IdUsuario null, p.ej. tiempo
+                // agotado) sin exigir participante.
+                var porTiempo = await finalizador.EjecutarAsync(new FinalizarPartidaCommand(
+                    idSegunda, ResultadoPartida.Tablas, MotivoFinalizacionPartida.TiempoAgotado, null));
+                Assert.True(porTiempo.IsSuccess);
+
+                var trasTiempo = await partidas.ObtenerPorIdAsync(idSegunda);
+                Assert.Equal(EstadoPartida.Finalizada, trasTiempo!.Estado);
+                Assert.Equal(ResultadoPartida.Tablas, trasTiempo.Resultado);
+                Assert.Equal(MotivoFinalizacionPartida.TiempoAgotado, trasTiempo.MotivoFinalizacion);
+            }
+            finally
+            {
+                await PruebasDatos.LimpiarAsync(db, idSegunda, idsUsuarios: [ajeno]);
+            }
+        }
+        finally
+        {
+            await PruebasDatos.LimpiarAsync(db, idPartida, idsUsuarios: [idBlanco, idNegro], idsConfiguraciones: [idConfig]);
+        }
+    }
+
+    [Fact]
+    public async Task Transaccion_revierte_el_movimiento_si_falla_la_actualizacion_de_partida()
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var partidas = scope.ServiceProvider.GetRequiredService<IPartidaRepository>();
+        var movimientos = scope.ServiceProvider.GetRequiredService<IMovimientoRepository>();
+        var transaccion = scope.ServiceProvider.GetRequiredService<ITransaccionBaseDatos>();
+
+        var (idPartida, idBlanco, idNegro, idConfig) = await PrepararPartidaAsync(scope);
+        try
+        {
+            // Primera escritura válida (movimiento); segunda que viola una FK de
+            // la base. La transacción debe revertir ambas.
+            await Assert.ThrowsAnyAsync<Exception>(() =>
+                transaccion.EjecutarEnTransaccionAsync<object?>(async () =>
+                {
+                    await movimientos.AgregarAsync(new MovimientoDatos(
+                        idPartida, 1, "e2e4", DespuesE4, idBlanco, Color.White,
+                        TipoMovimiento.Normal, "e2", "e4", null));
+
+                    await db.Database.ExecuteSqlRawAsync(
+                        "UPDATE public.\"Partida\" SET \"IdEstadoPartida\" = 999 WHERE \"Id\" = {0}",
+                        idPartida);
+                    return null;
+                }));
+
+            // El movimiento no quedó persistido y la partida sigue intacta.
+            Assert.Null(await movimientos.ObtenerUltimoAsync(idPartida));
+            var partida = await partidas.ObtenerPorIdAsync(idPartida);
+            Assert.NotNull(partida);
+            Assert.Equal(EstadoPartida.EnCurso, partida!.Estado);
+        }
+        finally
+        {
+            await PruebasDatos.LimpiarAsync(db, idPartida, idsUsuarios: [idBlanco, idNegro], idsConfiguraciones: [idConfig]);
+        }
+    }
+
+    private static async Task<(int IdPartida, int IdBlanco, int IdNegro, int IdConfiguracion)>
+        PrepararPartidaAsync(IServiceScope scope)
+    {
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var partidas = scope.ServiceProvider.GetRequiredService<IPartidaRepository>();
+        var usuarios = scope.ServiceProvider.GetRequiredService<IUsuarioRepository>();
+        var transaccion = scope.ServiceProvider.GetRequiredService<ITransaccionBaseDatos>();
+
+        var suf = PruebasDatos.SufijoUnico();
+        var idBlanco = await PruebasDatos.CrearUsuarioAsync(db, $"p-blanco-{suf}@correo.dev");
+        var idNegro = await PruebasDatos.CrearUsuarioAsync(db, $"p-negro-{suf}@correo.dev");
+        var idConfig = await PruebasDatos.CrearConfiguracionAsync(db);
+
+        var creada = await new CrearPartida(partidas, usuarios, transaccion)
+            .EjecutarAsync(new CrearPartidaCommand(idBlanco, idNegro, 1, 1, idConfig, 1));
+        if (creada.IsFailure)
+        {
+            throw new InvalidOperationException(creada.Error!.Value.Message);
+        }
+
+        return (creada.Value!.IdPartida, idBlanco, idNegro, idConfig);
+    }
+}
