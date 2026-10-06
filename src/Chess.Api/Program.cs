@@ -1,0 +1,43 @@
+using Chess.Infrastructure;
+using Chess.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Composición: EF Core + Npgsql registrados en Infrastructure.
+builder.Services.AddChessInfrastructure(builder.Configuration);
+
+var app = builder.Build();
+
+// Endpoint técnico de infraestructura (no es funcional de negocio):
+// comprueba ASP.NET Core -> EF Core -> Npgsql -> PostgreSQL con una consulta real.
+app.MapGet("/health", async (ChessDbContext db, CancellationToken cancellationToken) =>
+{
+    try
+    {
+        var connection = db.Database.GetDbConnection();
+        await connection.OpenAsync(cancellationToken);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT count(*) FROM information_schema.tables " +
+            "WHERE table_schema = 'public' AND table_type = 'BASE TABLE'";
+        var publicTables = Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
+
+        return Results.Ok(new
+        {
+            status = "healthy",
+            database = "reachable",
+            publicTables,
+        });
+    }
+    catch (Exception ex)
+    {
+        // Solo infraestructura de desarrollo: el detalle facilita el diagnóstico.
+        return Results.Json(
+            new { status = "unhealthy", database = "unreachable", detail = ex.Message },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.Run();
