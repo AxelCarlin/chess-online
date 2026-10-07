@@ -54,6 +54,18 @@ builder.Services.AddScoped<RealizarMovimiento>();
 builder.Services.AddScoped<ObtenerEstadoPartida>();
 builder.Services.AddScoped<FinalizarPartidaPorTiempo>();
 
+// ---------- Desconexión / reconexión (Fase 14) ----------
+// Opciones tipadas de partida (sección "Partida"): el período de gracia se
+// configura con Partida:GraciaDesconexionSegundos (default 180 en código).
+builder.Services.Configure<PartidaOptions>(builder.Configuration.GetSection(PartidaOptions.Seccion));
+// Estado en memoria de las desconexiones pendientes: singleton, comparte el
+// mismo período de gracia con el hub y es la única fuente que consume el watchdog.
+builder.Services.AddSingleton<IGestorDesconexionesPartida, GestorDesconexionesPartida>();
+// Casos de uso de finalización: scoped (comparten DbContext/repositorios y
+// corren dentro de la misma transacción relacional).
+builder.Services.AddScoped<AbandonarPartida>();
+builder.Services.AddScoped<FinalizarPartidaPorDesconexion>();
+
 // Detección de finalización por tiempo sin mensaje del cliente (Fase 13).
 builder.Services.AddHostedService<Chess.Api.Realtime.TimeoutPartidaWatchdog>();
 

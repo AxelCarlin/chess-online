@@ -156,7 +156,7 @@ public sealed class RealizarMovimiento
                             {
                                 Reloj = new EstadoRelojDto(newTBTimeout, newTNTimeout, ColorActivo: null, ahora),
                             },
-                            MovimientoAplicado: null));
+                            MovimientoAplicado: null!));
                     }
                 }
 

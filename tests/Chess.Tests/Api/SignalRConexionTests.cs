@@ -340,6 +340,9 @@ public sealed class SignalRConexionTests : IClassFixture<ApiPruebaFactory>
             await c1.StartAsync();
             await c2.StartAsync();
 
+            // StartAsync resuelve con el handshake; OnConnectedAsync del servidor
+            // puede completarse un instante después → esperamos el registro.
+            await EsperarHastaAsync(() => registro.ObtenerConnectionIds(id).Count == 2);
             Assert.Equal(2, registro.ObtenerConnectionIds(id).Count);
             Assert.True(registro.TieneConexiones(id));
 

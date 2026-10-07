@@ -7,28 +7,42 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Chess.Api.Realtime;
 
 /// <summary>
-/// Detección de finalizaciones por tiempo sin depender de que un jugador
-/// mande un mensaje: cada ~1s recorre las partidas EnCurso y, si el reloj del
-/// bando activo ya se agotó desde el último evento de reloj, llama al caso de
-/// uso <see cref="FinalizarPartidaPorTiempo"/> (transaccional, con bloqueo de
-/// fila sobre la partida) y, si se efectivamente finaliza, notifica al grupo.
-/// No es la única fuente del tiempo: los movimientos/consultas también evalúan
-/// y finalizan (mismo caso de uso, mismo lock), así que no hay doble
-/// finalización. Los errores se registran y el barrido continúa.
+/// Detección de finalizaciones sin depender de que un jugador mande un mensaje:
+/// cada ~1s hace dos barridos.
+///
+/// 1. Tiempo (Fase 13): recorre las partidas EnCurso y, si el reloj del bando
+///    activo ya se agotó desde el último evento de reloj, llama al caso de uso
+///    <see cref="FinalizarPartidaPorTiempo"/> (transaccional, con bloqueo de
+///    fila sobre la partida) y, si se efectivamente finaliza, notifica al grupo.
+/// 2. Desconexiones expiradas (Fase 14): consulta <see cref="IGestorDesconexionesPartida"/>
+///    y finaliza con <see cref="FinalizarPartidaPorDesconexion"/> las desconexiones
+///    cuyo período de gracia ya venció. Si la partida ya terminó (por tiempo,
+///    abandono, mate o reconexión), el resultado no es un error: se retira la
+///    desconexión pendiente y NO se notifica de nuevo. Cuando ambos jugadores
+///    están desconectados, el orden de procesamiento es determinista por
+///    FechaLimite (y partida/usuario como desempate): pierde el primero que
+///    expira.
+///
+/// No es la única fuente de finalización: movimientos/consultas/abandono usan
+/// los mismos casos de uso y el mismo bloqueo de fila, así que no hay doble
+/// finalización. Un fallo en una partida se registra y el barrido continúa.
 /// </summary>
 public sealed class TimeoutPartidaWatchdog : BackgroundService
 {
     private readonly IServiceScopeFactory _scopes;
     private readonly IHubContext<ChessHub> _hub;
+    private readonly IGestorDesconexionesPartida _gestorDesconexiones;
     private readonly ILogger<TimeoutPartidaWatchdog> _logger;
 
     public TimeoutPartidaWatchdog(
         IServiceScopeFactory scopes,
         IHubContext<ChessHub> hub,
+        IGestorDesconexionesPartida gestorDesconexiones,
         ILogger<TimeoutPartidaWatchdog> logger)
     {
         _scopes = scopes;
         _hub = hub;
+        _gestorDesconexiones = gestorDesconexiones;
         _logger = logger;
     }
 
@@ -104,6 +118,107 @@ public sealed class TimeoutPartidaWatchdog : BackgroundService
                         .ConfigureAwait(false);
                 }
             }
+        }
+
+        await ProcesarDesconexionesExpiradasAsync(ct).ConfigureAwait(false);
+    }
+
+    private async Task ProcesarDesconexionesExpiradasAsync(CancellationToken ct)
+    {
+        var expiradas = _gestorDesconexiones.ObtenerDesconexionesExpiradas(DateTime.UtcNow);
+        if (expiradas.Count == 0)
+        {
+            return;
+        }
+
+        // Orden determinista: primero el que expira antes; desempates por
+        // partida y usuario para que el resultado no dependa del orden del
+        // diccionario (relevante cuando los dos jugadores están desconectados).
+        foreach (var desconexion in expiradas
+                     .OrderBy(d => d.FechaLimite)
+                     .ThenBy(d => d.IdPartida)
+                     .ThenBy(d => d.IdUsuario))
+        {
+            try
+            {
+                using var alcance = _scopes.CreateScope();
+                var finalizador = alcance.ServiceProvider
+                    .GetRequiredService<FinalizarPartidaPorDesconexion>();
+                var resultado = await finalizador.EjecutarAsync(
+                        new FinalizarPartidaPorDesconexionCommand(
+                            desconexion.IdPartida,
+                            desconexion.IdUsuario),
+                        ct)
+                    .ConfigureAwait(false);
+
+                // Resultado manejado (éxito o partida ya terminada/inexistente):
+                // la desconexión pendiente ya no aplica y se retira.
+                _gestorDesconexiones.RemoverDesconexion(desconexion.IdPartida, desconexion.IdUsuario);
+
+                if (resultado.IsSuccess)
+                {
+                    await NotificarFinalizacionPorDesconexionAsync(resultado.Value!, desconexion.IdUsuario, ct)
+                        .ConfigureAwait(false);
+                }
+                else
+                {
+                    _logger.LogInformation(
+                        "Watchdog: desconexión de la partida {IdPartida} (usuario {IdUsuario}) sin efecto: {Motivo}",
+                        desconexion.IdPartida,
+                        desconexion.IdUsuario,
+                        resultado.Error!.Value.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                // No se retira la desconexión: se reintenta en la siguiente
+                // pasada. Un fallo nunca tumba el ciclo del watchdog.
+                _logger.LogError(ex,
+                    "Watchdog: no se pudo finalizar por desconexión la partida {IdPartida} (usuario {IdUsuario}).",
+                    desconexion.IdPartida,
+                    desconexion.IdUsuario);
+            }
+        }
+    }
+
+    private async Task NotificarFinalizacionPorDesconexionAsync(
+        Chess.Application.Contracts.PartidaEstadoDto estado,
+        int idUsuarioDesconectado,
+        CancellationToken ct)
+    {
+        var colorGanador = estado.Resultado == ResultadoPartida.VictoriaBlancas
+            ? "White"
+            : estado.Resultado == ResultadoPartida.VictoriaNegras
+                ? "Black"
+                : null;
+
+        var evento = new ChessHub.PartidaFinalizadaEvento(
+            estado.IdPartida,
+            estado.Estado.ToString(),
+            estado.Resultado?.ToString(),
+            estado.Motivo?.ToString(),
+            colorGanador,
+            idUsuarioDesconectado,
+            DateTime.UtcNow);
+
+        await _hub.Clients.Group(ChessHub.NombreGrupoPartida(estado.IdPartida))
+            .SendAsync("PartidaFinalizada", evento, ct)
+            .ConfigureAwait(false);
+
+        if (estado.Reloj is not null)
+        {
+            var eventoReloj = new ChessHub.EstadoRelojActualizadoEvento(
+                estado.IdPartida,
+                estado.Reloj.TiempoBlancoRestante,
+                estado.Reloj.TiempoNegroRestante,
+                estado.Reloj.ColorActivo,
+                estado.Estado.ToString(),
+                estado.Resultado?.ToString(),
+                estado.Reloj.FechaServidor);
+
+            await _hub.Clients.Group(ChessHub.NombreGrupoPartida(estado.IdPartida))
+                .SendAsync("EstadoRelojActualizado", eventoReloj, ct)
+                .ConfigureAwait(false);
         }
     }
 

@@ -32,3 +32,11 @@ public sealed record ConfiguracionPartidaDatos(
     int TiempoInicial,
     int Incremento,
     int IdModalidadTiempo);
+
+/// <summary>Evento de ciclo de vida de una partida para auditoría y persistencia.</summary>
+public sealed record EventoPartidaDatos(
+    int IdPartida,
+    int? IdUsuario,
+    TipoEventoPartida TipoEvento,
+    string? Descripcion,
+    DateTime FechaEvento);

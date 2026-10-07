@@ -41,4 +41,10 @@ public interface IPartidaRepository
 
     /// <summary>Partidas en las que participó el usuario (historial).</summary>
     Task<List<ParticipacionPartidaDatos>> ObtenerParticipacionesPorUsuarioAsync(int idUsuario, CancellationToken ct = default);
+
+    /// <summary>Registra un evento de ciclo de vida de la partida (inicio, fin, desconexión...).</summary>
+    Task AgregarEventoPartidaAsync(EventoPartidaDatos evento, CancellationToken ct = default);
+
+    /// <summary>Obtiene los eventos registrados para una partida (auditoría / tests).</summary>
+    Task<List<EventoPartidaDatos>> ObtenerEventosPartidaAsync(int idPartida, CancellationToken ct = default);
 }

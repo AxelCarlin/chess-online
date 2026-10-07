@@ -35,4 +35,10 @@ public interface IRegistroConexionesActivas
 
     /// <summary>Olvida todos los grupos de una conexión.</summary>
     void QuitarDeGrupos(string connectionId);
+
+    /// <summary>
+    /// Devuelve verdadero si el usuario mantiene al menos una conexión activa
+    /// asignada al grupo especificado (p. ej. otra pestaña o dispositivo en la partida).
+    /// </summary>
+    bool UsuarioTieneConexionEnGrupo(int idUsuario, string grupo);
 }

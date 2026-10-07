@@ -15,7 +15,7 @@ namespace Chess.Tests.Api;
 /// Host de prueba de la API real (Program.cs) contra PostgreSQL con claves de
 /// test propias (secreto/emisor/audiencia deterministas, cadena de la BD real).
 /// </summary>
-public sealed class ApiPruebaFactory : WebApplicationFactory<Program>
+public class ApiPruebaFactory : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

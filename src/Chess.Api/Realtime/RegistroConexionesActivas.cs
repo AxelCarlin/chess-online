@@ -113,4 +113,25 @@ public sealed class RegistroConexionesActivas : IRegistroConexionesActivas
             _gruposPorConexion.Remove(connectionId);
         }
     }
+
+    public bool UsuarioTieneConexionEnGrupo(int idUsuario, string grupo)
+    {
+        lock (_cerrojo)
+        {
+            if (!_porUsuario.TryGetValue(idUsuario, out var conexiones))
+            {
+                return false;
+            }
+
+            foreach (var connectionId in conexiones)
+            {
+                if (_gruposPorConexion.TryGetValue(connectionId, out var grupos) && grupos.Contains(grupo))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 }

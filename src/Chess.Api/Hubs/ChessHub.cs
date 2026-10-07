@@ -31,17 +31,26 @@ public sealed class ChessHub : Hub
     private readonly IParticipacionEnPartida _participacion;
     private readonly RealizarMovimiento _realizarMovimiento;
     private readonly ObtenerEstadoPartida _obtenerEstado;
+    private readonly AbandonarPartida _abandonarPartida;
+    private readonly IGestorDesconexionesPartida _gestorDesconexiones;
+    private readonly Chess.Application.Abstractions.Persistence.IPartidaRepository _partidas;
 
     public ChessHub(
         IRegistroConexionesActivas registro,
         IParticipacionEnPartida participacion,
         RealizarMovimiento realizarMovimiento,
-        ObtenerEstadoPartida obtenerEstado)
+        ObtenerEstadoPartida obtenerEstado,
+        AbandonarPartida abandonarPartida,
+        IGestorDesconexionesPartida gestorDesconexiones,
+        Chess.Application.Abstractions.Persistence.IPartidaRepository partidas)
     {
         _registro = registro;
         _participacion = participacion;
         _realizarMovimiento = realizarMovimiento;
         _obtenerEstado = obtenerEstado;
+        _abandonarPartida = abandonarPartida;
+        _gestorDesconexiones = gestorDesconexiones;
+        _partidas = partidas;
     }
 
     public sealed record RespuestaPing(int IdUsuario, string ConnectionId, IReadOnlyList<string> Grupos);
@@ -65,14 +74,66 @@ public sealed class ChessHub : Hub
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
+        var idUsuario = Context.User?.ObtenerIdUsuario();
+        var grupos = _registro.ObtenerGrupos(Context.ConnectionId).ToList();
+
         // Abandona en SignalR todos los grupos registrados para la conexión y
         // retira la conexión del registro en memoria.
-        foreach (var grupo in _registro.ObtenerGrupos(Context.ConnectionId))
+        foreach (var grupo in grupos)
         {
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, grupo).ConfigureAwait(false);
         }
 
         _registro.Quitar(Context.ConnectionId);
+
+        if (idUsuario is not null)
+        {
+            foreach (var grupo in grupos)
+            {
+                if (grupo.StartsWith("partida:", StringComparison.Ordinal)
+                    && int.TryParse(grupo["partida:".Length..], out var idPartida))
+                {
+                    // Si el usuario ya no mantiene ninguna otra conexión activa en esta partida
+                    if (!_registro.UsuarioTieneConexionEnGrupo(idUsuario.Value, grupo))
+                    {
+                        var partida = await _partidas.ObtenerPorIdAsync(idPartida).ConfigureAwait(false);
+                        if (partida is { Estado: Chess.Application.Catalogos.EstadoPartida.EnCurso })
+                        {
+                            var participante = await _partidas.ObtenerParticipanteAsync(idPartida, idUsuario.Value).ConfigureAwait(false);
+                            if (participante is not null)
+                            {
+                                var gracia = _gestorDesconexiones.GraciaSegundosPorDefecto;
+                                _gestorDesconexiones.RegistrarDesconexion(idPartida, idUsuario.Value, TimeSpan.FromSeconds(gracia));
+
+                                // Auditoría persistente de la desconexión (solo cuando la
+                                // partida sigue en curso y era la última conexión del usuario).
+                                await _partidas.AgregarEventoPartidaAsync(
+                                    new Chess.Application.Abstractions.Persistence.EventoPartidaDatos(
+                                        idPartida,
+                                        idUsuario.Value,
+                                        Chess.Application.Catalogos.TipoEventoPartida.JugadorDesconectado,
+                                        $"Jugador {(participante.Color == Color.White ? "blanco" : "negro")} desconectado.",
+                                        DateTime.UtcNow),
+                                    CancellationToken.None)
+                                    .ConfigureAwait(false);
+
+                                var eventoDesc = new JugadorDesconectadoEvento(
+                                    idPartida,
+                                    idUsuario.Value,
+                                    participante.Color.ToString(),
+                                    gracia,
+                                    DateTime.UtcNow);
+
+                                await Clients.Group(grupo)
+                                    .SendAsync("JugadorDesconectado", eventoDesc, CancellationToken.None)
+                                    .ConfigureAwait(false);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
     }
 
@@ -143,6 +204,18 @@ public sealed class ChessHub : Hub
         var grupo = NombreGrupoPartida(idPartida);
         _registro.AgregarAGrupo(Context.ConnectionId, grupo);
         await Groups.AddToGroupAsync(Context.ConnectionId, grupo, CancellationToken.None).ConfigureAwait(false);
+
+        if (_gestorDesconexiones.CancelarDesconexion(idPartida, idUsuario.Value))
+        {
+            var colorStr = estado.Value!.ColorDelUsuario?.ToString() ?? "White";
+            var eventoRecon = new JugadorReconectadoEvento(
+                idPartida,
+                idUsuario.Value,
+                colorStr,
+                DateTime.UtcNow);
+
+            await Clients.Group(grupo).SendAsync("JugadorReconectado", eventoRecon, CancellationToken.None).ConfigureAwait(false);
+        }
 
         return new RespuestaEntradaPartida(true, null, PartidaEstadoRespuesta.Desde(estado.Value!));
     }
@@ -275,13 +348,75 @@ public sealed class ChessHub : Hub
         return new RespuestaMovimiento(true, null, null, evento);
     }
 
-    // ── Contratos expuestos al cliente SignalR (Fase 12) ─────────────────
+    /// <summary>
+    /// Fase 14: abandono voluntario de la partida. El usuario autenticado por JWT
+    /// abandona la partida, otorgando la victoria a su oponente. Se finaliza de forma
+    /// transaccional, se detiene el reloj y se notifica al grupo.
+    /// </summary>
+    public async Task<RespuestaAbandono> AbandonarPartidaAsync(int idPartida)
+    {
+        var idUsuario = Context.User!.ObtenerIdUsuario();
+        if (idUsuario is null)
+        {
+            return new RespuestaAbandono(false, "Identidad no disponible.", "UsuarioNoAutenticado");
+        }
+
+        var resultado = await _abandonarPartida.EjecutarAsync(
+            new AbandonarPartidaCommand(idPartida, idUsuario.Value)).ConfigureAwait(false);
+
+        if (resultado.IsFailure)
+        {
+            return new RespuestaAbandono(false, resultado.Error!.Value.Message, resultado.Error!.Value.Code.ToString());
+        }
+
+        var dto = resultado.Value!;
+        _gestorDesconexiones.CancelarDesconexion(idPartida, idUsuario.Value);
+
+        var colorGanador = dto.Resultado == Chess.Application.Catalogos.ResultadoPartida.VictoriaBlancas
+            ? "White"
+            : dto.Resultado == Chess.Application.Catalogos.ResultadoPartida.VictoriaNegras
+                ? "Black"
+                : null;
+
+        var evento = new PartidaFinalizadaEvento(
+            dto.IdPartida,
+            dto.Estado.ToString(),
+            dto.Resultado?.ToString(),
+            dto.Motivo?.ToString(),
+            colorGanador,
+            idUsuario.Value,
+            DateTime.UtcNow);
+
+        var grupo = NombreGrupoPartida(dto.IdPartida);
+        await Clients.Group(grupo).SendAsync("PartidaFinalizada", evento, CancellationToken.None).ConfigureAwait(false);
+        await Clients.Group(grupo).SendAsync("PartidaAbandonada", evento, CancellationToken.None).ConfigureAwait(false);
+
+        if (dto.Reloj is not null)
+        {
+            var eventoReloj = new EstadoRelojActualizadoEvento(
+                dto.IdPartida,
+                dto.Reloj.TiempoBlancoRestante,
+                dto.Reloj.TiempoNegroRestante,
+                dto.Reloj.ColorActivo,
+                dto.Estado.ToString(),
+                dto.Resultado?.ToString(),
+                dto.Reloj.FechaServidor);
+
+            await Clients.Group(grupo).SendAsync("EstadoRelojActualizado", eventoReloj, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return new RespuestaAbandono(true, null, null);
+    }
+
+    // ── Contratos expuestos al cliente SignalR (Fase 12, 13, 14) ─────────
 
     public sealed record MoverPiezaSolicitud(int IdPartida, string Origen, string Destino, string? Promocion = null);
 
     public sealed record RespuestaEntradaPartida(bool Exito, string? Error, PartidaEstadoRespuesta? Estado);
 
     public sealed record RespuestaMovimiento(bool Exito, string? Error, string? CodigoError, MovimientoAplicadoEvento? Evento);
+
+    public sealed record RespuestaAbandono(bool Exito, string? Error, string? CodigoError);
 
     /// <summary>Evento estable que reciben los clientes del grupo <c>partida:{id}</c>.</summary>
     public sealed record MovimientoAplicadoEvento(
@@ -314,6 +449,31 @@ public sealed class ChessHub : Hub
         string? MotivoFinalizacion,
         string ColorPerdedorPorTiempo,
         string Fen,
+        DateTime FechaServidor);
+
+    /// <summary>Notificación de partida finalizada (abandono voluntario o desconexión).</summary>
+    public sealed record PartidaFinalizadaEvento(
+        int IdPartida,
+        string Estado,
+        string? Resultado,
+        string? MotivoFinalizacion,
+        string? ColorGanador,
+        int IdUsuarioAbandono,
+        DateTime FechaServidor);
+
+    /// <summary>Notificación de que un participante perdió sus conexiones activas para la partida.</summary>
+    public sealed record JugadorDesconectadoEvento(
+        int IdPartida,
+        int IdUsuario,
+        string Color,
+        int SegundosGracia,
+        DateTime FechaServidor);
+
+    /// <summary>Notificación de que un participante se reconectó dentro del período de gracia.</summary>
+    public sealed record JugadorReconectadoEvento(
+        int IdPartida,
+        int IdUsuario,
+        string Color,
         DateTime FechaServidor);
 
     /// <summary>Util: bando cuyo tiempo se agotó derivada del resultado.</summary>

@@ -111,6 +111,17 @@ public sealed class FakePartidaRepository : IPartidaRepository
     public Task<ConfiguracionPartidaDatos?> BuscarConfiguracionPartidaAsync(int idConfiguracionPartida, CancellationToken ct = default) =>
         Task.FromResult(Configuraciones.FirstOrDefault(c => c.Id == idConfiguracionPartida));
 
+    public List<EventoPartidaDatos> EventosPartida { get; } = [];
+
+    public Task AgregarEventoPartidaAsync(EventoPartidaDatos evento, CancellationToken ct = default)
+    {
+        EventosPartida.Add(evento);
+        return Task.CompletedTask;
+    }
+
+    public Task<List<EventoPartidaDatos>> ObtenerEventosPartidaAsync(int idPartida, CancellationToken ct = default) =>
+        Task.FromResult(EventosPartida.Where(e => e.IdPartida == idPartida).ToList());
+
     public FakePartidaRepository ConConfiguracionPartida(ConfiguracionPartidaDatos configuracion)
     {
         Configuraciones.Add(configuracion);

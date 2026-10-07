@@ -177,6 +177,40 @@ public sealed class PartidaRepository : IPartidaRepository
             .ToList();
     }
 
+    public async Task AgregarEventoPartidaAsync(EventoPartidaDatos evento, CancellationToken ct = default)
+    {
+        var entidad = new EventoPartidaEntity
+        {
+            IdPartida = evento.IdPartida,
+            IdUsuario = evento.IdUsuario,
+            IdTipoEventoPartida = (int)evento.TipoEvento,
+            Descripcion = evento.Descripcion,
+            FechaEvento = evento.FechaEvento,
+            FechaCreacion = DateTime.UtcNow,
+            Estatus = 1,
+            IdUsuarioCrea = evento.IdUsuario ?? ParametrosAplicacion.IdUsuarioSistema,
+        };
+
+        _db.EventosPartida.Add(entidad);
+        await _db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<List<EventoPartidaDatos>> ObtenerEventosPartidaAsync(int idPartida, CancellationToken ct = default)
+    {
+        return await _db.EventosPartida
+            .AsNoTracking()
+            .Where(e => e.IdPartida == idPartida)
+            .OrderBy(e => e.Id)
+            .Select(e => new EventoPartidaDatos(
+                e.IdPartida,
+                e.IdUsuario,
+                (TipoEventoPartida)e.IdTipoEventoPartida,
+                e.Descripcion,
+                e.FechaEvento))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+    }
+
     private static PartidaDatos APartidaDatos(PartidaEntity e) =>
         new(
             e.Id,

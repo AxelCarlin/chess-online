@@ -1,6 +1,7 @@
 using Chess.Infrastructure.Persistence;
 using Chess.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Chess.Tests.Infrastructure;
 
@@ -76,15 +77,34 @@ internal static class PruebasDatos
     {
         if (idPartida is { } pid)
         {
-            await db.EventosReloj
-                .Where(e => e.IdRelojPartidaNavigation.IdPartida == pid)
-                .ExecuteDeleteAsync(ct)
-                .ConfigureAwait(false);
-            await db.RelojesPartida.Where(r => r.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
-            await db.Movimientos.Where(m => m.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
-            await db.Emparejamientos.Where(e => e.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
-            await db.ParticipantesPartida.Where(p => p.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
-            await db.Partidas.Where(p => p.Id == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+            // El hub (Fase 14) inserta el evento "JugadorDesconectado" de forma
+            // asíncrona cuando se cierra la última conexión de un participante en
+            // una partida EnCurso. Ese insert puede aterrizar justo a mitad de
+            // esta cascada (entre el borrado de EventosPartida y el de Partida) y
+            // provocar una violación de FK 23503 al borrar la partida. Reintentamos
+            // la cascada: en la siguiente vuelta la fila recién insertada también
+            // se elimina. Solo se reintenta ante violación de clave foránea.
+            for (var intento = 0; ; intento++)
+            {
+                try
+                {
+                    await db.EventosReloj
+                        .Where(e => e.IdRelojPartidaNavigation.IdPartida == pid)
+                        .ExecuteDeleteAsync(ct)
+                        .ConfigureAwait(false);
+                    await db.RelojesPartida.Where(r => r.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+                    await db.Movimientos.Where(m => m.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+                    await db.Emparejamientos.Where(e => e.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+                    await db.ParticipantesPartida.Where(p => p.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+                    await db.EventosPartida.Where(e => e.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+                    await db.Partidas.Where(p => p.Id == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+                    break;
+                }
+                catch (Exception ex) when (EsViolacionClaveForanea(ex) && intento < 3)
+                {
+                    await Task.Delay(50, ct).ConfigureAwait(false);
+                }
+            }
         }
 
         if (idsSolicitudes is not null)
@@ -115,5 +135,19 @@ internal static class PruebasDatos
                 await db.Usuarios.Where(u => lista.Contains(u.Id)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>Detecta una violación de clave foránea (PostgreSQL 23503) en la cadena de excepciones.</summary>
+    private static bool EsViolacionClaveForanea(Exception ex)
+    {
+        for (var actual = ex; actual is not null; actual = actual.InnerException)
+        {
+            if (actual is PostgresException postgres && postgres.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
