@@ -47,4 +47,12 @@ public interface IPartidaRepository
 
     /// <summary>Obtiene los eventos registrados para una partida (auditoría / tests).</summary>
     Task<List<EventoPartidaDatos>> ObtenerEventosPartidaAsync(int idPartida, CancellationToken ct = default);
+
+    /// <summary>Partidas terminadas en las que participó el usuario, paginadas.</summary>
+    Task<(List<ParticipacionConConfiguracion> Items, int Total)> ObtenerParticipacionesTerminadasPaginadasAsync(
+        int idUsuario,
+        int page,
+        int pageSize,
+        CancellationToken ct = default);
+
 }

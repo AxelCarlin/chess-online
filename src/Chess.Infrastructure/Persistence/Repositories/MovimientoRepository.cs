@@ -102,5 +102,6 @@ public sealed class MovimientoRepository : IMovimientoRepository
             (TipoMovimiento)e.IdTipoMovimiento,
             Mapeos.IdACasilla(e.IdCasillaOrigen),
             Mapeos.IdACasilla(e.IdCasillaDestino),
-            Mapeos.IdAPieza(e.IdTipoPiezaPromocion));
+            Mapeos.IdAPieza(e.IdTipoPiezaPromocion),
+            e.FechaMovimiento);
 }

@@ -224,4 +224,59 @@ public sealed class PartidaRepository : IPartidaRepository
             e.FechaInicio,
             e.FechaFin,
             e.IdUsuarioCrea);
+
+    public async Task<(List<ParticipacionConConfiguracion> Items, int Total)> ObtenerParticipacionesTerminadasPaginadasAsync(
+        int idUsuario,
+        int page,
+        int pageSize,
+        CancellationToken ct = default)
+    {
+        var skip = (page <= 0 ? 0 : page - 1) * pageSize;
+        var consulta = from pp in _db.ParticipantesPartida.AsNoTracking()
+                       join p in _db.Partidas.AsNoTracking() on pp.IdPartida equals p.Id
+                       where pp.IdUsuario == idUsuario && p.IdEstadoPartida == (int)EstadoPartida.Finalizada
+                       orderby p.FechaFin descending, p.Id descending
+                       select new { Partida = p, Participante = pp };
+
+        var total = await consulta.CountAsync(ct).ConfigureAwait(false);
+
+        var filas = await consulta
+            .Skip(skip)
+            .Take(pageSize)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        var resultados = new List<ParticipacionConConfiguracion>(filas.Count);
+        // Fetch configuraciones in a single query, using the same pattern the original code uses
+        // for individual lookups, but batched together.
+        // Collect distinct partida IDs from the paginated results that have a config.
+        var partidaIdsConCfg = filas
+            .Where(f => f.Partida.IdConfiguracionPartida != null)
+            .Select(f => f.Partida.Id)
+            .Distinct()
+            .ToList();
+        // Fetch all configuraciones for these partidas in one query,
+        // using the same where-clause pattern the original code uses per-item.
+        var cfgEntities = await _db.ConfiguracionesPartida
+            .AsNoTracking()
+            .Where(c => partidaIdsConCfg.Contains(c.Id))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        // Build a lookup: partida Id -> configuracion
+        var cfgLookup = cfgEntities.ToDictionary(c => c.Id, c => new ConfiguracionPartidaDatos(c.Id, c.TiempoInicial, c.Incremento, c.IdModalidadTiempo));
+        foreach (var f in filas)
+        {
+            ConfiguracionPartidaDatos? cfg = null;
+            if (f.Partida.IdConfiguracionPartida != null && cfgLookup.ContainsKey(f.Partida.IdConfiguracionPartida))
+            {
+                cfg = cfgLookup[f.Partida.IdConfiguracionPartida];
+            }
+            resultados.Add(new ParticipacionConConfiguracion(
+                APartidaDatos(f.Partida),
+                Mapeos.IdAColor(f.Participante.IdColorPieza),
+                cfg));
+        }
+        return (resultados, total);
+    }
+
 }

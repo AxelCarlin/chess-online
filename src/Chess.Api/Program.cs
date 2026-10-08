@@ -65,6 +65,10 @@ builder.Services.AddSingleton<IGestorDesconexionesPartida, GestorDesconexionesPa
 // corren dentro de la misma transacción relacional).
 builder.Services.AddScoped<AbandonarPartida>();
 builder.Services.AddScoped<FinalizarPartidaPorDesconexion>();
+// Casos de uso de historial/replay (Fase 15)
+builder.Services.AddScoped<HistorialPartidas>();
+builder.Services.AddScoped<ObtenerDetallePartida>();
+builder.Services.AddScoped<ObtenerReplayPartida>();
 
 // Detección de finalización por tiempo sin mensaje del cliente (Fase 13).
 builder.Services.AddHostedService<Chess.Api.Realtime.TimeoutPartidaWatchdog>();
@@ -195,6 +199,7 @@ app.MapGet("/health", async (ChessDbContext db, CancellationToken cancellationTo
 app.MapModelHealth();
 app.MapAuthEndpoints();
 app.MapMatchmakingEndpoints();
+app.MapPartidasEndpoints();
 
 // Endpoint de SignalR (Fase 11): /hubs/chess, protegido por el JWT del handshake.
 app.MapHub<ChessHub>(ChessHub.Ruta);

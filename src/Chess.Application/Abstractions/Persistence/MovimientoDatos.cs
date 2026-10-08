@@ -19,4 +19,5 @@ public sealed record MovimientoDatos(
     TipoMovimiento TipoMovimiento,
     string CasillaOrigen,
     string CasillaDestino,
-    PieceType? Promocion);
+    PieceType? Promocion,
+    DateTime? FechaMovimiento = null);

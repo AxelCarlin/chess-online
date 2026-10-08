@@ -122,6 +122,32 @@ public sealed class FakePartidaRepository : IPartidaRepository
     public Task<List<EventoPartidaDatos>> ObtenerEventosPartidaAsync(int idPartida, CancellationToken ct = default) =>
         Task.FromResult(EventosPartida.Where(e => e.IdPartida == idPartida).ToList());
 
+    public Task<(List<ParticipacionConConfiguracion> Items, int Total)> ObtenerParticipacionesTerminadasPaginadasAsync(
+        int idUsuario,
+        int page,
+        int pageSize,
+        CancellationToken ct = default)
+    {
+        var resultados = new List<ParticipacionConConfiguracion>();
+        foreach (var pp in Participantes.Where(p => p.IdUsuario == idUsuario))
+        {
+            var p = Partidas.FirstOrDefault(x => x.Id == pp.IdPartida);
+            if (p is null || p.Estado != EstadoPartida.Finalizada)
+            {
+                continue;
+            }
+            var cfg = Configuraciones.FirstOrDefault(c => c.Id == p.IdConfiguracionPartida);
+            resultados.Add(new ParticipacionConConfiguracion(p, pp.Color, cfg));
+        }
+        var ordenado = resultados
+            .OrderByDescending(r => r.Partida.FechaFin ?? DateTime.MinValue)
+            .ThenByDescending(r => r.Partida.Id)
+            .ToList();
+        var skip = (page <= 0 ? 0 : page - 1) * pageSize;
+        var pag = ordenado.Skip(skip).Take(pageSize).ToList();
+        return Task.FromResult((pag, ordenado.Count));
+    }
+
     public FakePartidaRepository ConConfiguracionPartida(ConfiguracionPartidaDatos configuracion)
     {
         Configuraciones.Add(configuracion);
