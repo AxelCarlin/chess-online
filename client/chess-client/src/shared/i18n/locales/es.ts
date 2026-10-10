@@ -166,6 +166,9 @@ export const es = {
   'perfil.enProgreso': 'Progreso: {progreso}/{meta}',
   'perfil.cargando': 'Cargando perfil…',
   'perfil.error': 'No se pudieron cargar las estadísticas.',
+  'perfil.jugador': 'JUGADOR',
+  'perfil.puntuacion': 'PUNTUACIÓN ELO',
+  'perfil.desbloqueado': 'DESBLOQUEADO',
 
   'ranking.etiqueta': 'CLASIFICACIÓN',
   'ranking.titulo': 'tabla de líderes',

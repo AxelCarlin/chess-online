@@ -165,6 +165,9 @@ export const en: Record<ClaveI18n, string> = {
   'perfil.enProgreso': 'Progress: {progreso}/{meta}',
   'perfil.cargando': 'Loading profile…',
   'perfil.error': 'Could not load statistics.',
+  'perfil.jugador': 'PLAYER',
+  'perfil.puntuacion': 'ELO RATING',
+  'perfil.desbloqueado': 'UNLOCKED',
 
   'ranking.etiqueta': 'LEADERBOARD',
   'ranking.titulo': 'leaderboard',
