@@ -1,0 +1,268 @@
+/* ========== CONTROLES (primitivas de la app) ==========
+   Botones y toggles propios sobre los tokens Nothing. Hairline, mono
+   MAYÚSCULAS, sin sombras ni gradientes. El rojo queda reservado para
+   la acción destructiva / interrupción, nunca decorativo. */
+
+/* ---------- BOTONES ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nd-space-xs);
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--nd-text-display);
+  border-radius: var(--nd-radius-field);
+  background: transparent;
+  color: var(--nd-text-display);
+  font: 400 11px/1 var(--nd-font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition:
+    background var(--nd-t-micro) var(--nd-ease),
+    color var(--nd-t-micro) var(--nd-ease),
+    border-color var(--nd-t-micro) var(--nd-ease);
+}
+
+.btn:hover {
+  background: var(--nd-text-display);
+  color: var(--nd-black);
+}
+
+.btn:disabled {
+  border-color: var(--nd-text-disabled);
+  color: var(--nd-text-disabled);
+  cursor: not-allowed;
+}
+
+.btn:disabled:hover {
+  background: transparent;
+  color: var(--nd-text-disabled);
+}
+
+.btn--primario {
+  background: var(--nd-text-display);
+  color: var(--nd-black);
+}
+
+.btn--primario:hover {
+  background: transparent;
+  color: var(--nd-text-display);
+}
+
+.btn--acento {
+  border-color: var(--nd-accent);
+  color: var(--nd-accent);
+}
+
+.btn--acento:hover {
+  background: var(--nd-accent);
+  color: var(--nd-text-display);
+}
+
+.btn--fantasma {
+  border-color: var(--nd-border-visible);
+  color: var(--nd-text-secondary);
+}
+
+.btn--fantasma:hover {
+  background: transparent;
+  border-color: var(--nd-text-display);
+  color: var(--nd-text-display);
+}
+
+.btn--sm {
+  min-height: 34px;
+  padding: 0 14px;
+}
+
+/* ---------- TOGGLES (barra lateral) ---------- */
+.sb__pies {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nd-space-md);
+  padding: var(--nd-space-md) var(--sb-pad-x, 20px);
+}
+
+.toggle-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.toggle-grupo__lbl {
+  font: 400 11px/1 var(--nd-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--nd-text-secondary);
+}
+
+.seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--nd-border-visible);
+  border-radius: var(--nd-radius-field);
+}
+
+.seg button {
+  flex: 1;
+  min-height: 34px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--nd-text-secondary);
+  font: 400 11px/1 var(--nd-font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition:
+    background var(--nd-t-micro) var(--nd-ease),
+    color var(--nd-t-micro) var(--nd-ease);
+}
+
+.seg button:hover {
+  color: var(--nd-text-display);
+}
+
+.seg button.is-on {
+  background: var(--nd-text-display);
+  color: var(--nd-black);
+}
+
+.sb__a.router-link-active {
+  color: var(--nd-text-display);
+}
+
+.sb__nav[data-activo] {
+  /* reservada: la píldora activa se añade en H1 si la navegación crece */
+}
+
+/* ---------- PANTALLAS / ESTADOS ---------- */
+.vista {
+  width: 100%;
+  max-width: var(--nd-dash-w);
+  margin: 0 auto;
+  padding: var(--nd-space-2xl) var(--nd-space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--nd-space-lg);
+}
+
+.vista__cab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nd-space-sm);
+}
+
+.vista__desc {
+  max-width: 60ch;
+  color: var(--nd-text-secondary);
+  font: 300 var(--nd-body) / 1.5 var(--nd-font-sans);
+}
+
+.panel-alerta {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nd-space-md);
+  padding: var(--nd-space-md);
+  border: 1px solid var(--nd-border-visible);
+  border-radius: var(--nd-radius-card);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 4px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--nd-text-disabled);
+}
+
+.status-dot--acento {
+  background: var(--nd-accent);
+}
+
+/* ---------- AUTENTICACIÓN (pantalla completa, sin shell) ---------- */
+/* Sin sesión no hay riel: la entrada ocupa la ventana entera. Marca arriba,
+   tarjeta centrada; los toggles de idioma/tema siguen accesibles porque son
+   justamente lo que el usuario puede querer antes de entrar. */
+.auth {
+  width: 100%;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nd-space-lg);
+  padding:
+    calc(var(--nd-space-xl) + env(safe-area-inset-top, 0px))
+    var(--nd-space-md)
+    calc(var(--nd-space-xl) + env(safe-area-inset-bottom, 0px));
+}
+
+.auth__top {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--nd-space-md);
+}
+
+.auth__marca {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.auth__mono {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--nd-text-display);
+  font: 700 14px/1 var(--nd-font-mono);
+  color: var(--nd-text-display);
+}
+
+.auth__wm {
+  font: 800 20px/1 var(--nd-font-dot);
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+  color: var(--nd-text-display);
+}
+
+.auth__tools {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--nd-space-sm);
+}
+
+.auth__card {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nd-space-lg);
+}
+
+/* La tarjeta manda el espaciado: neutraliza el padding de `.form-screen`,
+   que está pensado para vistas dentro del shell (con su propio eje). */
+.auth__card .form-screen {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  gap: var(--nd-space-md);
+}
+
+/* Targets táctiles de una sola tarea: 48px como en la referencia. */
+.auth .btn,
+.auth .field input {
+  min-height: 48px;
+}

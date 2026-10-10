@@ -1,0 +1,16 @@
+/* ========== NOTHING DESIGN SYSTEM — índice (ajedrez) ==========
+   Orden: fuentes → tokens → base → componentes.
+   Fuentes: Doto (display), Space Grotesk (body), Space Mono (data/labels). */
+
+@import url('https://fonts.googleapis.com/css2?family=Doto:wght@400;500;700;900&family=Space+Grotesk:wght@300;400;500;600&family=Space+Mono:wght@400;700&display=swap');
+
+@import './tokens.css';
+@import './base.css';
+@import './components/page-title.css';
+@import './components/glass.css';
+@import './components/buttons.css';
+@import './components/cards.css';
+@import './components/backgrounds.css';
+@import './components/forms.css';
+@import './components/sidebar.css';
+@import './components/controles.css';

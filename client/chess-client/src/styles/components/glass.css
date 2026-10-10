@@ -1,0 +1,18 @@
+/* ========== GLASS (primitiva de superficie) ==========
+   Nothing usa translúcido sutil, no glassmorphism azul. */
+
+.glass {
+  background: var(--nt-glass);
+  border: 1px solid var(--nt-line);
+  backdrop-filter: blur(var(--nt-glass-blur));
+  -webkit-backdrop-filter: blur(var(--nt-glass-blur));
+}
+
+.glass-card {
+  padding: var(--space-md);
+  border-radius: var(--radius-card);
+  background: var(--nt-surface-1);
+  border: 1px solid var(--nt-line);
+  backdrop-filter: blur(var(--nt-glass-blur));
+  -webkit-backdrop-filter: blur(var(--nt-glass-blur));
+}

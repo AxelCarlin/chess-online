@@ -1,0 +1,56 @@
+import type { ClaveI18n } from './es'
+
+// Tipado contra las claves de `es`: si falta una traducción, no compila.
+export const en: Record<ClaveI18n, string> = {
+  'app.nombre': 'chess',
+  'app.tagline': 'Real-time online games',
+
+  'nav.sala': 'lobby',
+  'nav.partida': 'game',
+  'nav.historial': 'history',
+  'nav.perfil': 'profile',
+  'nav.ranking': 'ranking',
+  'nav.entrar': 'sign in',
+  'nav.cuenta': 'account',
+
+  'ui.idioma': 'LANGUAGE',
+  'ui.modo': 'MODE',
+  'ui.modo.claro': 'light',
+  'ui.modo.oscuro': 'dark',
+  'ui.cargando': 'LOADING',
+  'ui.error': 'ERROR',
+  'ui.reintentar': 'Retry',
+  'ui.enConstruccion': 'UNDER CONSTRUCTION',
+
+  'sala.etiqueta': 'LOBBY',
+  'sala.titulo': 'lobby',
+  'sala.descripcion': 'Find a game or challenge a player.',
+  'sala.pronto': 'Matchmaking arrives in milestone H2.',
+  'sala.bienvenida': 'hi, {nombre}',
+
+  'auth.etiqueta': 'ACCOUNT',
+  'auth.titulo': 'sign in',
+  'auth.tabs.entrar': 'Sign in',
+  'auth.tabs.registro': 'Create account',
+  'auth.nombre': 'Name (2–100)',
+  'auth.correo': 'Email',
+  'auth.contrasena': 'Password (8–128)',
+  'auth.entrar': 'Sign in',
+  'auth.registrar': 'Create account',
+  'auth.error.generico': 'The operation could not be completed.',
+
+  'cuenta.etiqueta': 'ACCOUNT',
+  'cuenta.titulo': 'account',
+  'cuenta.sesion': 'SESSION',
+  'cuenta.cambiar': 'CHANGE PASSWORD',
+  'cuenta.actual': 'Current password',
+  'cuenta.nueva': 'New password (8–128)',
+  'cuenta.guardar': 'Update password',
+  'cuenta.confirmar': 'Repeat password',
+  'cuenta.noCoinciden': "Passwords don't match.",
+  'cuenta.okCambio': 'Password updated on this device.',
+  'cuenta.sesiones': 'SESSIONS',
+  'cuenta.cerrarSesion': 'Sign out',
+  'cuenta.cerrarTodo': 'Sign out everywhere',
+  'cuenta.cerrarTodoAviso': 'Signs you out on all devices.',
+}
