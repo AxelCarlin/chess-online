@@ -47,6 +47,8 @@ export const es = {
 
   'auth.etiqueta': 'CUENTA',
   'auth.titulo': 'entrar',
+  'auth.acceso': 'Acceso',
+  'auth.lead': 'Entra para jugar y guardar tus partidas.',
   'auth.tabs.entrar': 'Entrar',
   'auth.tabs.registro': 'Crear cuenta',
   'auth.nombre': 'Nombre (2–100)',

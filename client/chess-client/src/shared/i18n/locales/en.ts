@@ -47,6 +47,8 @@ export const en: Record<ClaveI18n, string> = {
 
   'auth.etiqueta': 'ACCOUNT',
   'auth.titulo': 'sign in',
+  'auth.acceso': 'Access',
+  'auth.lead': 'Sign in to play and keep your games.',
   'auth.tabs.entrar': 'Sign in',
   'auth.tabs.registro': 'Create account',
   'auth.nombre': 'Name (2–100)',
