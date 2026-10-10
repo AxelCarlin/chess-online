@@ -169,6 +169,7 @@ export const en: Record<ClaveI18n, string> = {
   'ranking.etiqueta': 'LEADERBOARD',
   'ranking.titulo': 'leaderboard',
   'ranking.categoria': 'Category',
+  'ranking.orden': 'ORDER BY',
   'ranking.posicion': 'Rank',
   'ranking.jugador': 'Player',
   'ranking.puntuacion': 'Elo Rating',

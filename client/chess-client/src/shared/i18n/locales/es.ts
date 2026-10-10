@@ -170,6 +170,7 @@ export const es = {
   'ranking.etiqueta': 'CLASIFICACIÓN',
   'ranking.titulo': 'tabla de líderes',
   'ranking.categoria': 'Categoría',
+  'ranking.orden': 'ORDENADO POR',
   'ranking.posicion': 'Pos.',
   'ranking.jugador': 'Jugador',
   'ranking.puntuacion': 'Puntuación Elo',

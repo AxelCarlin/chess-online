@@ -49,36 +49,31 @@ function esUsuarioActual(item: ItemRanking): boolean {
   )
 }
 
-const posicionActualPropia = computed(() => {
-  if (!datos.value?.items) return null
-  const encontrado = datos.value.items.find(esUsuarioActual)
-  return encontrado ? encontrado.posicion : null
+
+
+const maxPuntuacion = computed(() => {
+  return datos.value?.items.length ? Math.max(...datos.value.items.map(i => i.puntuacion)) : 1000
 })
+
+function calcularSegmentos(puntuacion: number): number {
+  return Math.max(1, Math.ceil((puntuacion / maxPuntuacion.value) * 20))
+}
+
 </script>
 
 <template>
   <div class="ranking-view">
     <div class="page-title-box">
       <div class="page-tag">{{ t('ranking.etiqueta') }}</div>
-      <h1 class="page-title">{{ t('ranking.titulo') }}</h1>
+      <h1 class="page-title doto-title">{{ t('ranking.titulo').toUpperCase() }}</h1>
     </div>
 
     <!-- Barra de selección de categoría -->
-    <div class="ranking-categorias">
-      <button
-        class="btn btn--sm mono"
-        :class="categoria === 'elo' ? 'btn--acento' : 'btn--fantasma'"
-        type="button"
-        @click="categoria = 'elo'"
-      >
-        ELO
-      </button>
+        <div class="ranking-filtros mono text-t3 text-sm" style="margin-bottom: var(--nd-space-2);">
+      {{ t('ranking.orden') }}: <span class="font-bold text-t1">ELO</span>
     </div>
 
-    <div v-if="posicionActualPropia" class="banner-posicion mono text-sm" role="status">
-      <span class="status-dot status-dot--acento" />
-      <span>{{ t('ranking.tuPosicion', { pos: posicionActualPropia }) }}</span>
-    </div>
+    
 
     <div v-if="cargando" class="panel-alerta" role="status">
       <span class="status-dot status-dot--acento" />
@@ -115,31 +110,34 @@ const posicionActualPropia = computed(() => {
               :class="{ 'fila-jugador--propia': esUsuarioActual(item) }"
             >
               <td class="mono font-bold col-pos">
-                <span v-if="item.posicion === 1" class="pos-top pos-top--1">#1</span>
-                <span v-else-if="item.posicion === 2" class="pos-top pos-top--2">#2</span>
-                <span v-else-if="item.posicion === 3" class="pos-top pos-top--3">#3</span>
+                <span v-if="item.posicion === 1" class="pos-badge pos-badge--1">#1</span>
+                <span v-else-if="item.posicion === 2" class="pos-badge pos-badge--2">#2</span>
+                <span v-else-if="item.posicion === 3" class="pos-badge pos-badge--3">#3</span>
                 <span v-else class="text-muted">#{{ item.posicion }}</span>
               </td>
               <td>
-                <span class="mono font-bold">{{ item.nombreUsuario }}</span>
+                <span class="mono text-t3">{{ item.nombreUsuario }}</span>
                 <span v-if="esUsuarioActual(item)" class="badge-tu mono text-xs"> (TÚ)</span>
               </td>
-              <td class="text-right mono font-bold elo-celda">
-                {{ item.puntuacion }}
+                            <td class="text-right mono font-bold elo-celda">
+                <div>{{ item.puntuacion }}</div>
+                <div class="mbar" aria-hidden="true" style="justify-content: flex-end; width: 80px; margin-left: auto;">
+                  <i v-for="n in 20" :key="n" :class="{ on: n <= calcularSegmentos(item.puntuacion) }" />
+                </div>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <div class="paginacion mono">
+      <div v-if="(datos?.totalPaginas || 1) > 1" class="paginacion mono">
         <button
-          class="btn btn--sm btn--fantasma"
+          class="btn btn--pill"
           type="button"
           :disabled="pagina <= 1"
           @click="pagina--"
         >
-          {{ t('ranking.anterior') }}
+          [ < ]
         </button>
 
         <span class="paginacion__info">
@@ -147,12 +145,12 @@ const posicionActualPropia = computed(() => {
         </span>
 
         <button
-          class="btn btn--sm btn--fantasma"
+          class="btn btn--pill"
           type="button"
           :disabled="pagina >= (datos.totalPaginas || 1)"
           @click="pagina++"
         >
-          {{ t('ranking.siguiente') }}
+          [ > ]
         </button>
       </div>
     </div>
@@ -160,37 +158,64 @@ const posicionActualPropia = computed(() => {
 </template>
 
 <style scoped>
+
+.doto-title {
+  font-family: var(--nd-font-dot);
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
 .ranking-view {
   display: flex;
   flex-direction: column;
-  gap: var(--nd-space-4);
-  max-width: 800px;
+  gap: var(--nd-space-5);
+  max-width: 600px;
+  margin: 0 auto;
+  padding: var(--nd-space-5);
+  width: 100%;
+}
+
+.page-title-box {
+  margin-bottom: var(--nd-space-3);
 }
 
 .ranking-categorias {
   display: flex;
-  gap: var(--nd-space-2);
+  justify-content: flex-start;
 }
 
-.banner-posicion {
-  display: flex;
-  align-items: center;
-  gap: var(--nd-space-2);
-  padding: var(--nd-space-3) var(--nd-space-4);
-  border: 1px solid var(--nd-border);
-  background: var(--nd-surface);
+.seg {
+  display: inline-flex;
+  padding: 4px;
+  background: transparent;
+  border: 1px solid var(--bd);
+  border-radius: 999px;
 }
-
-.ranking-vacio {
-  padding: var(--nd-space-6);
-  border: 1px dashed var(--nd-border);
-  background: var(--nd-surface);
+.seg-btn {
+  background: transparent;
+  border: none;
+  color: var(--t2);
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-family: var(--nd-font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.seg-btn:hover {
+  color: var(--t1);
+}
+.seg-btn--on {
+  background: var(--t1);
+  color: var(--bg);
 }
 
 .tabla-contenedor {
-  border: 1px solid var(--nd-border);
-  background: var(--nd-surface);
+  border: 1px solid var(--bd);
+  background: transparent;
   overflow-x: auto;
+  border-radius: 16px;
 }
 
 .tabla-nothing {
@@ -200,20 +225,25 @@ const posicionActualPropia = computed(() => {
 }
 
 .tabla-nothing th {
-  padding: var(--nd-space-3) var(--nd-space-4);
+  padding: var(--nd-space-4) var(--nd-space-4);
   font-family: var(--nd-font-mono);
   font-size: 11px;
+  font-weight: 400;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--nd-text-muted);
-  border-bottom: 1px solid var(--nd-border);
-  background: var(--nd-surface-muted, var(--nd-surface));
+  color: var(--t3);
+  border-bottom: 1px solid var(--bd);
 }
 
 .tabla-nothing td {
-  padding: var(--nd-space-3) var(--nd-space-4);
-  border-bottom: 1px solid var(--nd-border-subtle, var(--nd-border));
+  padding: var(--nd-space-4) var(--nd-space-4);
+  border-bottom: 1px solid var(--bd2);
   font-size: 13px;
+  height: 48px;
+}
+
+.fila-jugador {
+  transition: background 0.1s;
 }
 
 .fila-jugador:hover {
@@ -221,74 +251,120 @@ const posicionActualPropia = computed(() => {
 }
 
 .fila-jugador--propia {
-  background: rgba(215, 25, 33, 0.06);
-  border-left: 2px solid var(--nd-accent);
+  background: var(--t1);
+  color: var(--bg);
+}
+
+.fila-jugador--propia .text-t2 {
+  color: var(--bg);
+}
+
+.fila-jugador--propia .pos-badge {
+  border-color: var(--bg);
+  color: var(--bg);
+}
+
+.fila-jugador--propia .elo-celda {
+  color: var(--bg);
+}
+
+.fila-jugador--propia .mbar i {
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.fila-jugador--propia .mbar i.on {
+  background: var(--bg);
 }
 
 .col-pos {
-  width: 80px;
+  width: 70px;
 }
 
-.pos-top {
+.pos-badge {
   display: inline-block;
-  padding: 1px 6px;
-  font-size: 11px;
+  padding: 2px 8px;
+  font-size: 12px;
+  border-radius: 4px;
 }
 
-.pos-top--1 {
-  background: var(--nd-accent);
-  color: #fff;
+.pos-badge--1 {
+  background: var(--t1);
+  color: var(--bg);
+  font-weight: 700;
 }
 
-.pos-top--2 {
-  border: 1px solid var(--nd-text-display);
+.fila-jugador--propia .pos-badge--1 {
+  background: var(--bg);
+  color: var(--t1);
 }
 
-.pos-top--3 {
-  border: 1px solid var(--nd-border);
-  color: var(--nd-text-muted);
+.pos-badge--2 {
+  border: 1px solid var(--t1);
+  color: var(--t1);
+}
+
+.pos-badge--3 {
+  border: 1px solid var(--t2);
+  color: var(--t2);
 }
 
 .badge-tu {
-  color: var(--nd-accent);
   margin-left: 6px;
+  font-weight: 700;
 }
 
 .elo-celda {
-  color: var(--nd-accent);
   font-size: 14px;
+  color: var(--t1);
+}
+
+.text-t2 {
+  color: var(--t2);
+}
+
+.mbar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  margin-top: 6px;
+}
+
+.mbar i {
+  flex: 1;
+  background: var(--bd);
+}
+
+.mbar i.on {
+  background: var(--t1);
 }
 
 .paginacion {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: var(--nd-space-4);
-  padding: var(--nd-space-3) 0;
+  padding: var(--nd-space-4) 0;
 }
 
 .paginacion__info {
   font-size: 12px;
-  color: var(--nd-text-muted);
+  color: var(--t3);
 }
 
-.text-right {
-  text-align: right;
+.btn--pill {
+  border-radius: 999px;
+  padding: 8px 16px;
+  border: 1px solid var(--bd);
+  background: transparent;
+  color: var(--t1);
+  cursor: pointer;
+  min-height: 44px;
 }
-
-.font-bold {
-  font-weight: 600;
+.btn--pill:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
-
-.text-muted {
-  color: var(--nd-text-muted);
-}
-
-.text-sm {
-  font-size: 12px;
-}
-
-.text-xs {
-  font-size: 10px;
+.btn--pill:hover:not(:disabled) {
+  border-color: var(--t1);
 }
 </style>
