@@ -155,8 +155,12 @@ public sealed class EstadisticasRepository : IEstadisticasRepository
             .OrderBy(lu => lu.IdLogro)
             .Select(lu => new LogroDatos
             {
+                Id = lu.IdLogro,
                 Tipo = lu.IdLogroNavigation.IdTipoLogroNavigation.Descripcion,
                 Descripcion = lu.IdLogroNavigation.Descripcion,
+                Meta = lu.IdLogroNavigation.Meta,
+                Progreso = lu.Progreso,
+                Desbloqueado = lu.FechaObtencion != null,
                 FechaDesbloqueo = lu.FechaObtencion,
                 EstaActivo = lu.Estatus == 1,
             })

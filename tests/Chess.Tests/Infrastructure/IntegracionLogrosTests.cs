@@ -139,6 +139,41 @@ public class IntegracionLogrosTests
         }
     }
 
+    [Fact]
+    public async Task Obtener_logros_expone_meta_progreso_y_desbloqueo()
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var repo = scope.ServiceProvider.GetRequiredService<IEstadisticasRepository>();
+        var idUsuario = await PrepararJugadorAsync(db, jugadas: 1, ganadas: 1, rachaMaxima: 1);
+
+        try
+        {
+            await repo.AplicarLogrosAsync(idUsuario);
+            var logros = await repo.ObtenerLogrosAsync(idUsuario);
+
+            Assert.Equal(6, logros.Count);
+
+            var ganarPrimera = logros.Single(l => l.Id == LogroGanarPrimera);
+            Assert.Equal(1, ganarPrimera.Meta);
+            Assert.Equal(1, ganarPrimera.Progreso);
+            Assert.True(ganarPrimera.Desbloqueado);
+            Assert.NotNull(ganarPrimera.FechaDesbloqueo);
+            Assert.False(string.IsNullOrWhiteSpace(ganarPrimera.Descripcion));
+            Assert.False(string.IsNullOrWhiteSpace(ganarPrimera.Tipo));
+
+            var ganarDiez = logros.Single(l => l.Id == LogroGanarDiez);
+            Assert.Equal(10, ganarDiez.Meta);
+            Assert.Equal(1, ganarDiez.Progreso);
+            Assert.False(ganarDiez.Desbloqueado);
+            Assert.Null(ganarDiez.FechaDesbloqueo);
+        }
+        finally
+        {
+            await PruebasDatos.LimpiarAsync(db, idsUsuarios: [idUsuario]);
+        }
+    }
+
     /// <summary>Crea un usuario con su proyección de estadísticas y su racha.</summary>
     private static async Task<int> PrepararJugadorAsync(
         ChessDbContext db,
