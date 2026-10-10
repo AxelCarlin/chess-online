@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from '@/shared/i18n'
 import { obtenerReplay } from '@/shared/bff/partida'
 import type { ReplayPartida } from '@/shared/bff/partida'
@@ -36,6 +36,8 @@ const marcaFlash = ref(0)
 const autoPlay = ref(false)
 let autoInterval: ReturnType<typeof setInterval> | null = null
 
+const mvContainerRef = ref<HTMLElement | null>(null)
+
 const pasoActual = computed(() => {
   if (!secuencia.value) return null
   return secuencia.value.pasos[indiceActual.value] ?? null
@@ -51,6 +53,20 @@ watch(
   },
   { immediate: true },
 )
+
+function autoScrollJugada(): void {
+  if (!mvContainerRef.value) return
+  const cur = mvContainerRef.value.querySelector<HTMLElement>('[aria-current="step"]')
+  if (cur) {
+    const top = cur.offsetTop - mvContainerRef.value.clientHeight / 2 + cur.clientHeight / 2
+    mvContainerRef.value.scrollTop = Math.max(0, top)
+  }
+}
+
+watch(indiceActual, async () => {
+  await nextTick()
+  autoScrollJugada()
+})
 
 function irAPaso(indice: number): void {
   if (!secuencia.value) return
@@ -112,24 +128,28 @@ function girar(): void {
 }
 
 function rotarEstilo(): void {
-  conjunto.value = ((conjunto.value + 1) % 3) as ConjuntoPiezas
+  conjunto.value = ((conjunto.value % 2) + 1) as ConjuntoPiezas
 }
 
 function alPresionarTecla(e: KeyboardEvent): void {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
   if (e.key === 'ArrowLeft') {
     e.preventDefault()
+    detenerAutoPlay()
     anterior()
   } else if (e.key === 'ArrowRight') {
     e.preventDefault()
+    detenerAutoPlay()
     siguiente()
   } else if (e.key === 'Home') {
     e.preventDefault()
+    detenerAutoPlay()
     inicio()
   } else if (e.key === 'End') {
     e.preventDefault()
+    detenerAutoPlay()
     final()
-  } else if (e.key === ' ') {
+  } else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) {
     e.preventDefault()
     toggleAutoPlay()
   }
@@ -165,43 +185,91 @@ const textoResultado = computed(() => {
   if (!replay.value) return []
   return lineasResultado(replay.value.motivoFinalizacion, replay.value.resultado, t)
 })
+
+const fechaFormateada = computed(() => {
+  if (!replay.value?.fechaInicio) return '—'
+  try {
+    const d = new Date(replay.value.fechaInicio)
+    const fecha = d.toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' })
+    const hora = d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', hour12: false })
+    return `${fecha} · ${hora}`
+  } catch {
+    return replay.value.fechaInicio
+  }
+})
+
+interface ParJugadas {
+  numero: number
+  blancas: { pasoIndice: number; notacion: string }
+  negras?: { pasoIndice: number; notacion: string }
+}
+
+const paresJugadas = computed<ParJugadas[]>(() => {
+  if (!replay.value?.movimientos) return []
+  const resultado: ParJugadas[] = []
+  let parActual: ParJugadas | null = null
+
+  replay.value.movimientos.forEach((mov, idx) => {
+    const notacionUci = `${mov.casillaOrigen.toLowerCase()}${mov.casillaDestino.toLowerCase()}`
+    const notacionTxt = mov.notacion || notacionUci
+    const pasoIdx = idx + 1
+
+    if (mov.color === 'White') {
+      parActual = {
+        numero: mov.numero,
+        blancas: { pasoIndice: pasoIdx, notacion: notacionTxt },
+      }
+      resultado.push(parActual)
+    } else {
+      if (parActual && parActual.numero === mov.numero) {
+        parActual.negras = { pasoIndice: pasoIdx, notacion: notacionTxt }
+      } else {
+        resultado.push({
+          numero: mov.numero,
+          blancas: { pasoIndice: 0, notacion: '—' },
+          negras: { pasoIndice: pasoIdx, notacion: notacionTxt },
+        })
+      }
+    }
+  })
+
+  return resultado
+})
+
+const totalMovimientos = computed(() => replay.value?.movimientos.length ?? 0)
 </script>
 
 <template>
-  <div class="replay-view">
+  <main class="replay-main">
+    <h1 class="replay-h1">{{ t('replay.titulo') }}</h1>
+
+    <!-- Estado: cargando -->
     <div v-if="cargando" class="panel-alerta" role="status">
       <span class="status-dot status-dot--acento" />
-      <p class="label">{{ t('replay.cargando') }}</p>
+      <p class="lbl">{{ t('replay.cargando') }}</p>
     </div>
 
+    <!-- Estado: error -->
     <div v-else-if="error" class="panel-alerta panel-alerta--error" role="alert">
       <span class="status-dot status-dot--error" />
-      <p class="label">{{ error }}</p>
-      <button class="btn btn--fantasma" style="text-decoration: none;" type="button" @click="cargar">
+      <p class="lbl">{{ error }}</p>
+      <button class="pb" type="button" @click="cargar">
         {{ t('ui.reintentar') }}
       </button>
-      <RouterLink class="btn btn--fantasma" style="text-decoration: none;" to="/historial">
-        {{ t('replay.volver') }}
-      </RouterLink>
     </div>
 
     <template v-else-if="replay && secuencia">
-      <header class="replay-cab">
-        <div>
-          <div class="page-tag">{{ t('replay.etiqueta') }} · #{{ replay.codigo }}</div>
-          <h1 class="page-title doto-title">{{ t('replay.titulo').toUpperCase() }}</h1>
-        </div>
+      <!-- Encabezado de sección -->
+      <div class="sh">
+        <h2 class="mono">Partida #{{ replay.codigo }}</h2>
+        <span class="lbl">[Repetición]</span>
+      </div>
 
-        <div class="replay-cab__meta">
-          <RouterLink class="btn mono" style="text-decoration: none;" to="/historial">
-            {{ t('replay.volver') }}
-          </RouterLink>
-        </div>
-      </header>
-
-      <div class="replay-layout">
-        <section class="replay-tablero-col">
-          <div class="boardwrap">
+      <!-- Layout 2 columnas -->
+      <div class="lay">
+        <!-- Columna Izquierda: Tablero + Controles -->
+        <div class="tablero-col">
+          <div class="board">
             <Tablero
               :piezas="piezas"
               :orientacion="orientacion"
@@ -214,310 +282,525 @@ const textoResultado = computed(() => {
             />
           </div>
 
-          <div class="replay-controles">
+          <!-- Barra de controles de reproducción -->
+          <div class="bar" role="group" aria-label="Controles de reproducción">
             <button
-              class="btn btn--fantasma btn--sm mono"
+              class="cb"
               type="button"
               :disabled="indiceActual <= 0"
-              :title="t('replay.inicio')"
-              @click="inicio"
+              :aria-label="t('replay.inicio')"
+              @click="detenerAutoPlay(); inicio()"
             >
-              [ |< ]
+              <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 5v14M18 6l-8 6 8 6z" />
+              </svg>
             </button>
 
             <button
-              class="btn btn--fantasma btn--sm mono"
+              class="cb"
               type="button"
               :disabled="indiceActual <= 0"
-              :title="t('replay.anterior')"
-              @click="anterior"
+              :aria-label="t('replay.anterior')"
+              @click="detenerAutoPlay(); anterior()"
             >
-              [ < ]
+              <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M15 6l-6 6 6 6" />
+              </svg>
             </button>
 
             <button
-              class="btn btn--sm mono"
-              :class="autoPlay ? 'btn--acento' : 'btn--fantasma'"
+              class="cb"
+              :class="{ on: autoPlay }"
               type="button"
+              :aria-label="autoPlay ? t('replay.pausar') : t('replay.reproducir')"
               @click="toggleAutoPlay"
             >
-              [ AUTO ]
+              <svg v-if="!autoPlay" class="i" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 5l11 7-11 7z" />
+              </svg>
+              <svg v-else class="i" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 5v14M16 5v14" />
+              </svg>
             </button>
 
             <button
-              class="btn btn--fantasma btn--sm mono"
+              class="cb"
               type="button"
               :disabled="indiceActual >= secuencia.total - 1"
-              :title="t('replay.siguiente')"
-              @click="siguiente"
+              :aria-label="t('replay.siguiente')"
+              @click="detenerAutoPlay(); siguiente()"
             >
-              [ > ]
+              <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 6l6 6-6 6" />
+              </svg>
             </button>
 
             <button
-              class="btn btn--fantasma btn--sm mono"
+              class="cb"
               type="button"
               :disabled="indiceActual >= secuencia.total - 1"
-              :title="t('replay.final')"
-              @click="final"
+              :aria-label="t('replay.final')"
+              @click="detenerAutoPlay(); final()"
             >
-              [ >| ]
+              <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M18 5v14M6 6l8 6-8 6z" />
+              </svg>
             </button>
 
-            <button
-              class="btn btn--fantasma btn--sm mono"
-              type="button"
-              @click="girar"
-            >
-              [ FLIP ]
-            </button>
+            <span class="sp" />
 
-            <button
-              class="btn btn--fantasma btn--sm mono"
-              type="button"
-              @click="rotarEstilo"
-            >
-              [ STYLE ]
+            <button class="pb" type="button" @click="girar">
+              [Girar]
+            </button>
+            <button class="pb" type="button" @click="rotarEstilo">
+              [Estilo {{ conjunto }}]
             </button>
           </div>
-        </section>
+        </div>
 
-        <aside class="replay-panel-col">
-          <div class="panel-box">
-            <div class="panel-box__hd">
-              <span class="mono">{{ t('partida.estado') }}</span>
-            </div>
-            <div class="panel-box__bd">
-              <div class="meta-fila">
-                <span class="label text-muted">{{ t('historial.resultado') }}:</span>
-                <span class="mono font-bold">
-                  {{ textoResultado.length ? textoResultado.join(' · ') : replay.estado }}
+        <!-- Columna Derecha: Información + Lista de Jugadas -->
+        <div class="panel-col">
+          <!-- Tarjeta 1: Resultado e Información -->
+          <div class="card">
+            <div class="lbl">Resultado</div>
+            <dl>
+              <dt>Estado</dt>
+              <dd>
+                <span class="res">
+                  {{ textoResultado.length ? textoResultado[0] : replay.estado }}
+                </span>
+              </dd>
+
+              <dt v-if="textoResultado.length > 1">Motivo</dt>
+              <dd v-if="textoResultado.length > 1">
+                {{ textoResultado[1] }}
+              </dd>
+
+              <dt>Jugaste</dt>
+              <dd>
+                {{ nombreColor(replay.colorDelUsuario === 'White' ? 'w' : 'b', t) }}
+              </dd>
+
+              <dt>Fecha</dt>
+              <dd>{{ fechaFormateada }}</dd>
+            </dl>
+
+            <!-- Barra de progreso interactiva -->
+            <div class="prog">
+              <div class="row">
+                <span class="lbl">Jugada</span>
+                <span class="lbl" style="color: var(--t1)">
+                  {{ indiceActual }} / {{ totalMovimientos }}
                 </span>
               </div>
-              <div class="meta-fila">
-                <span class="label text-muted">{{ t('historial.color') }}:</span>
-                <span class="mono">
-                  {{ nombreColor(replay.colorDelUsuario === 'White' ? 'w' : 'b', t) }}
-                </span>
-              </div>
-              <div class="meta-fila">
-                <span class="label text-muted">{{ t('replay.jugadaActual', { n: indiceActual, total: secuencia.total - 1 }) }}</span>
-                <span v-if="pasoActual?.movimiento" class="mono font-bold" style="color: var(--t1)">
-                  {{ pasoActual.movimiento.numero }}. {{ pasoActual.movimiento.casillaOrigen.toLowerCase() }} &rarr; {{ pasoActual.movimiento.casillaDestino.toLowerCase() }}
-                </span>
-                <span v-else class="mono text-muted jugada-tag">
-                  {{ t('replay.posicionInicial') }}
-                </span>
+              <div class="pg" role="group" aria-label="Ir a una jugada">
+                <button
+                  v-for="k in totalMovimientos"
+                  :key="k"
+                  type="button"
+                  :class="{ on: k <= indiceActual }"
+                  :aria-label="`Ir a la jugada ${k}`"
+                  @click="detenerAutoPlay(); irAPaso(k)"
+                />
               </div>
             </div>
           </div>
 
-          <div class="panel-box panel-box--flex">
-            <div class="panel-box__hd">
-              <span class="mono">{{ t('partida.jugadas') }}</span>
-              <span class="mono text-muted text-sm">({{ replay.movimientos.length }})</span>
+          <!-- Tarjeta 2: Lista de Jugadas (Movimientos) -->
+          <div class="card">
+            <div class="row-hd">
+              <span class="lbl">Jugadas</span>
+              <span class="lbl">{{ totalMovimientos }}</span>
             </div>
-            <div class="panel-box__bd jugadas-lista">
-              <div
-                class="jugada-item mono"
-                :class="{ 'jugada-item--activa': indiceActual === 0 }"
-                role="button"
-                tabindex="0"
-                @click="irAPaso(0)"
-                @keydown.enter="irAPaso(0)"
-                style="grid-column: 1 / -1"
+
+            <div ref="mvContainerRef" class="mv">
+              <button
+                class="z mono"
+                type="button"
+                :aria-current="indiceActual === 0 ? 'step' : undefined"
+                @click="detenerAutoPlay(); irAPaso(0)"
               >
-                <span class="text-muted" style="width: 24px; display: inline-block">0.</span>
-                <span>INITIAL POSITION</span>
-              </div>
+                Posición inicial
+              </button>
 
               <div
-                v-for="(mov, idx) in replay.movimientos"
-                :key="mov.numero + '-' + mov.casillaDestino"
-                class="jugada-item mono"
-                :class="{ 'jugada-item--activa': indiceActual === idx + 1 }"
-                role="button"
-                tabindex="0"
-                @click="irAPaso(idx + 1)"
-                @keydown.enter="irAPaso(idx + 1)"
+                v-for="par in paresJugadas"
+                :key="par.numero"
+                class="mr"
               >
-                <span v-if="mov.color === 'White'" class="text-muted" style="width: 24px; display: inline-block">{{ mov.numero }}.</span>
-                <span v-else style="width: 24px; display: inline-block"></span>
-                <span class="font-bold">{{ mov.casillaOrigen.toLowerCase() }} &rarr; {{ mov.casillaDestino.toLowerCase() }}</span>
+                <span class="n mono">{{ par.numero }}.</span>
+
+                <!-- Jugada Blancas -->
+                <button
+                  type="button"
+                  class="mono"
+                  :aria-current="indiceActual === par.blancas.pasoIndice ? 'step' : undefined"
+                  @click="detenerAutoPlay(); irAPaso(par.blancas.pasoIndice)"
+                >
+                  {{ par.blancas.notacion }}
+                </button>
+
+                <!-- Jugada Negras -->
+                <button
+                  v-if="par.negras"
+                  type="button"
+                  class="mono"
+                  :aria-current="indiceActual === par.negras.pasoIndice ? 'step' : undefined"
+                  @click="detenerAutoPlay(); irAPaso(par.negras.pasoIndice)"
+                >
+                  {{ par.negras.notacion }}
+                </button>
+                <span v-else />
               </div>
             </div>
+
+            <div class="keys lbl">
+              <span>[←] [→] mover</span>
+              <span>[espacio] reproducir</span>
+            </div>
           </div>
-        </aside>
+        </div>
       </div>
     </template>
-  </div>
+  </main>
 </template>
 
 <style scoped>
-.replay-view {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nd-space-5);
+/* ── Layout Principal ─────────────────────────────────────── */
+.replay-main {
+  width: 100%;
   max-width: 1040px;
-  margin: 0 auto;
-  padding: var(--nd-space-5);
-}
-
-.replay-cab {
-  margin-bottom: var(--nd-space-4);
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--nd-space-4);
-  flex-wrap: wrap;
-}
-
-.replay-layout {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nd-space-5);
-  justify-content: center;
-  align-items: stretch;
-}
-
-@media (max-width: 768px) {
-  .replay-layout {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nd-space-5);
-  justify-content: center;
-  align-items: stretch;
-}
-}
-
-.replay-tablero-col {
-  flex: 0 0 auto;
+  padding: 40px 32px 64px;
   display: flex;
   flex-direction: column;
-  gap: var(--nd-space-4);
-  width: min(90vw, 560px);
 }
 
-.boardwrap {
+.replay-h1 {
+  font: 800 clamp(28px, 4vw, 40px) / 1.1 'Doto', monospace;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  margin-bottom: 32px;
+  color: var(--t1);
+}
+
+/* ── Encabezado de sección ────────────────────────────────── */
+.sh {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--bd);
+}
+
+.sh h2 {
+  font: 700 12px 'Space Mono', monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t1);
+  margin: 0;
+}
+
+/* ── Grid Layout 2 columnas ───────────────────────────────── */
+.lay {
+  display: grid;
+  grid-template-columns: minmax(0, 560px) minmax(280px, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+
+.tablero-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.board {
   width: 100%;
   aspect-ratio: 1;
   position: relative;
-  background: var(--nd-surface);
-  border: 1px solid var(--nd-border);
+  border: 1px solid var(--bd2);
+  background: var(--bg);
 }
 
-.replay-controles {
+/* ── Barra de Controles (.bar) ────────────────────────────── */
+.bar {
   display: flex;
+  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
-  gap: var(--nd-space-2);
-  align-items: center;
-  justify-content: flex-start;
-  padding: var(--nd-space-3);
-  background: var(--nd-surface);
-  border: 1px solid var(--nd-border);
+  margin-top: 16px;
+  width: 100%;
 }
 
-.replay-panel-col {
-  flex: 1 1 340px;
-  max-width: 500px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--nd-space-4);
-}
-
-.panel-box {
-  background: var(--nd-surface);
-  border: 1px solid var(--nd-border);
-}
-
-.panel-box--flex {
-  display: flex;
-  flex-direction: column;
-  max-height: 440px;
-}
-
-.panel-box__hd {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--nd-space-3) var(--nd-space-4);
-  border-bottom: 1px solid var(--nd-border);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.panel-box__bd {
-  padding: var(--nd-space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--nd-space-2);
-}
-
-.meta-fila {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 13px;
-}
-
-.jugada-tag {
-  color: var(--nd-accent);
-}
-
-.jugadas-lista {
-  overflow-y: auto;
+.cb {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--bd2);
+  background: transparent;
+  color: var(--t1);
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  max-height: 360px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--nd-space-2);
-}
-
-.jugada-item {
-  display: flex;
-  align-items: center;
-  gap: var(--nd-space-2);
-  padding: 6px 10px;
-  font-size: 13px;
+  place-items: center;
   cursor: pointer;
-  border: 1px solid transparent;
-  transition: background 0.1s ease;
+  transition: background 0.2s var(--fl), color 0.2s var(--fl);
 }
 
-.jugada-item:hover {
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.jugada-item--activa {
+.cb:hover:not(:disabled) {
   background: var(--t1);
-  border-color: var(--t1);
   color: var(--bg);
 }
 
-.font-bold {
-  font-weight: 600;
+.cb.on {
+  background: var(--t1);
+  color: var(--bg);
 }
 
-.text-muted {
-  color: var(--nd-text-muted);
+.cb:disabled {
+  color: var(--t3);
+  border-color: var(--bd);
+  cursor: default;
 }
 
-.text-sm {
-  font-size: 11px;
+.cb:focus-visible {
+  outline: 2px solid var(--t1);
+  outline-offset: 2px;
 }
 
-.text-xs {
-  font-size: 10px;
+/* ── Tarjetas del Panel Derecho (.card) ────────────────────── */
+.panel-col {
+  display: flex;
+  flex-direction: column;
 }
-</style>
 
-<style scoped>
-.doto-title {
-  font-family: var(--nd-font-dot);
-  font-weight: 800;
+.card {
+  border: 1px solid var(--bd);
+  border-radius: 16px;
+  padding: 20px;
+  background: var(--bg);
+}
+
+.card + .card {
+  margin-top: 12px;
+}
+
+/* Definition List (DL) */
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px 20px;
+  margin-top: 16px;
+}
+
+dt {
+  font: 400 11px 'Space Mono', monospace;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
+  color: var(--t3);
+  align-self: center;
+}
+
+dd {
+  font: 400 13px 'Space Grotesk', sans-serif;
+  color: var(--t1);
+  text-align: right;
+  margin: 0;
+}
+
+.res {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font: 700 10px 'Space Mono', monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: inset 0 0 0 1px var(--bd2);
+  color: var(--t1);
+}
+
+/* ── Barra de Progreso de Jugadas (.prog) ────────────────── */
+.prog {
+  margin-top: 20px;
+}
+
+.prog .row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.pg {
+  display: flex;
+  gap: 3px;
+}
+
+.pg button {
+  flex: 1;
+  height: 10px;
+  border: 0;
+  padding: 0;
+  background: var(--bd);
+  cursor: pointer;
+}
+
+.pg button.on {
+  background: var(--t1);
+}
+
+.pg button:focus-visible {
+  outline: 2px solid var(--t1);
+  outline-offset: 2px;
+}
+
+/* ── Lista de Movimientos (.mv) ───────────────────────────── */
+.row-hd {
+  display: flex;
+  justify-content: space-between;
+}
+
+.mv {
+  position: relative;
+  max-height: 300px;
+  overflow-y: auto;
+  margin: 16px -8px 0;
+  padding: 0 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bd2) transparent;
+}
+
+.mr {
+  display: grid;
+  grid-template-columns: 28px 1fr 1fr;
+  gap: 4px;
+  align-items: center;
+}
+
+.mr .n {
+  font: 400 11px 'Space Mono', monospace;
+  color: var(--t3);
+}
+
+.mv button {
+  height: 36px;
+  text-align: left;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--t2);
+  font: 400 13px 'Space Mono', monospace;
+  cursor: pointer;
+  transition: background 0.2s var(--fl), color 0.2s var(--fl);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mv button:hover {
+  background: var(--bd);
+  color: var(--t1);
+}
+
+.mv button[aria-current='step'] {
+  background: var(--t1);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.mv button:focus-visible {
+  outline: 2px solid var(--t1);
+  outline-offset: -2px;
+}
+
+.mv .z {
+  width: 100%;
+  margin-bottom: 4px;
+  font: 400 11px 'Space Mono', monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.keys {
+  margin-top: 12px;
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+/* ── Utilidades Tipográficas y Botones Píldora ─────────────── */
+.pb {
+  font: 700 11px 'Space Mono', monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--bd2);
+  background: transparent;
+  color: var(--t1);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: background 0.2s var(--fl), color 0.2s var(--fl);
+  text-decoration: none;
+}
+
+.pb:hover:not(:disabled) {
+  background: var(--t1);
+  color: var(--bg);
+}
+
+.pb:focus-visible {
+  outline: 2px solid var(--t1);
+  outline-offset: 2px;
+}
+
+svg.i {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+.lbl {
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t3);
+}
+
+.mono {
+  font-family: 'Space Mono', monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.sp {
+  flex: 1;
+}
+
+/* ── Responsive ───────────────────────────────────────────── */
+@media (max-width: 1100px) {
+  .lay {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .replay-main {
+    padding: 24px 20px 48px;
+  }
+
+  .pb .tx {
+    display: none;
+  }
 }
 </style>
