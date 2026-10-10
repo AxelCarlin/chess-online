@@ -16,6 +16,7 @@ namespace Chess.Tests.Infrastructure;
 public class IntegracionLogrosTests
 {
     // Ids de los logros sembrados usados por las aserciones.
+    private const int LogroJugarPrimera = 1;
     private const int LogroGanarPrimera = 3;
     private const int LogroGanarDiez = 4;
 
@@ -86,33 +87,84 @@ public class IntegracionLogrosTests
     }
 
     [Fact]
-    public async Task Aplicar_logros_concurrente_no_viola_el_unico()
+    public async Task Aplicar_logros_concurrente_conserva_el_estado()
     {
         using var scope = _fixture.CrearScope();
         var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
-        var idUsuario = await PrepararJugadorAsync(db, jugadas: 1, ganadas: 1, rachaMaxima: 1);
+        var idUsuario = await PrepararJugadorAsync(db, jugadas: 2, ganadas: 2, rachaMaxima: 2);
 
         try
         {
-            using var alcanceUno = _fixture.CrearScope();
-            using var alcanceDos = _fixture.CrearScope();
-            var repoUno = alcanceUno.ServiceProvider.GetRequiredService<IEstadisticasRepository>();
-            var repoDos = alcanceDos.ServiceProvider.GetRequiredService<IEstadisticasRepository>();
+            // Ocho evaluaciones simultáneas del mismo usuario (fuera del lock Elo).
+            await AplicarEnParaleloAsync(idUsuario, tareas: 8);
 
-            // Dos evaluaciones simultáneas del mismo usuario (fuera del lock Elo).
-            await Task.WhenAll(
-                repoUno.AplicarLogrosAsync(idUsuario),
-                repoDos.AplicarLogrosAsync(idUsuario));
+            DateTime? fechaUno;
+            DateTime? fechaTres;
+            using (var lectura = _fixture.CrearScope())
+            {
+                var d = lectura.ServiceProvider.GetRequiredService<ChessDbContext>();
+                var filas = await d.LogrosUsuario.AsNoTracking()
+                    .Where(lu => lu.IdUsuario == idUsuario)
+                    .ToListAsync();
 
-            using var lectura = _fixture.CrearScope();
-            var d = lectura.ServiceProvider.GetRequiredService<ChessDbContext>();
-            Assert.Equal(6, await d.LogrosUsuario.CountAsync(lu => lu.IdUsuario == idUsuario));
+                // Sin violar el único: exactamente una fila por logro.
+                Assert.Equal(6, filas.Count);
+                Assert.Equal(6, filas.Select(f => f.IdLogro).Distinct().Count());
+
+                // La semántica sobrevive a la concurrencia: el progreso refleja
+                // la proyección y no se pierde.
+                Assert.All(filas, f => Assert.Equal(2, f.Progreso));
+
+                // Desbloqueo exacto: solo las metas alcanzadas (Meta 1 de jugar y ganar).
+                var desbloqueados = filas
+                    .Where(f => f.FechaObtencion is not null)
+                    .Select(f => f.IdLogro)
+                    .OrderBy(id => id)
+                    .ToList();
+                Assert.Equal(new[] { LogroJugarPrimera, LogroGanarPrimera }, desbloqueados);
+
+                fechaUno = filas.Single(f => f.IdLogro == LogroJugarPrimera).FechaObtencion;
+                fechaTres = filas.Single(f => f.IdLogro == LogroGanarPrimera).FechaObtencion;
+            }
+
+            // Una segunda tanda concurrente no re-fecha el desbloqueo.
+            await AplicarEnParaleloAsync(idUsuario, tareas: 8);
+            using (var lectura = _fixture.CrearScope())
+            {
+                var d = lectura.ServiceProvider.GetRequiredService<ChessDbContext>();
+                var filas = await d.LogrosUsuario.AsNoTracking()
+                    .Where(lu => lu.IdUsuario == idUsuario)
+                    .ToListAsync();
+                Assert.Equal(6, filas.Count);
+                Assert.Equal(fechaUno, filas.Single(f => f.IdLogro == LogroJugarPrimera).FechaObtencion);
+                Assert.Equal(fechaTres, filas.Single(f => f.IdLogro == LogroGanarPrimera).FechaObtencion);
+            }
         }
         finally
         {
             await PruebasDatos.LimpiarAsync(db, idsUsuarios: [idUsuario]);
         }
     }
+
+    /// <summary>Ejecuta N evaluaciones de logros desde scopes independientes, en paralelo.</summary>
+    private async Task AplicarEnParaleloAsync(int idUsuario, int tareas)
+    {
+        var alcances = Enumerable.Range(0, tareas).Select(_ => _fixture.CrearScope()).ToList();
+        try
+        {
+            await Task.WhenAll(alcances.Select(a =>
+                a.ServiceProvider.GetRequiredService<IEstadisticasRepository>()
+                    .AplicarLogrosAsync(idUsuario)));
+        }
+        finally
+        {
+            foreach (var alcance in alcances)
+            {
+                alcance.Dispose();
+            }
+        }
+    }
+
 
     [Fact]
     public async Task Obtener_logros_expone_meta_progreso_y_desbloqueo()
