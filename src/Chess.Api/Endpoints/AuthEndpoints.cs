@@ -82,6 +82,34 @@ public static class AuthEndpoints
                 correo = http.User.FindFirstValue("email"),
             })).RequireAuthorization();
 
+        // Ronda U: cierra la sesión actual (el jti del token presentado). El token
+        // deja de valer de inmediato aunque siga firmado y vigente.
+        grupo.MapPost("/logout", async (HttpContext http, CerrarSesion caso, CancellationToken ct) =>
+        {
+            var idUsuario = http.User.ObtenerIdUsuario();
+            var jti = http.User.ObtenerJti();
+            if (idUsuario is null || string.IsNullOrEmpty(jti))
+            {
+                return Results.Unauthorized();
+            }
+
+            await caso.EjecutarAsync(new CerrarSesionCommand(idUsuario.Value, jti), ct);
+            return Results.NoContent();
+        }).RequireAuthorization();
+
+        // Ronda U: cierra todas las sesiones del usuario autenticado.
+        grupo.MapPost("/logout-todo", async (HttpContext http, CerrarTodasLasSesiones caso, CancellationToken ct) =>
+        {
+            var idUsuario = http.User.ObtenerIdUsuario();
+            if (idUsuario is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            await caso.EjecutarAsync(new CerrarTodasLasSesionesCommand(idUsuario.Value), ct);
+            return Results.NoContent();
+        }).RequireAuthorization();
+
         return app;
     }
 }

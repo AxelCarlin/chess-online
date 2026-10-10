@@ -44,6 +44,8 @@ builder.Services.AddScoped<RegistrarUsuario>();
 builder.Services.AddScoped<IniciarSesion>();
 // Ronda U: persiste la sesión (jti) emitida en el login para poder revocarla.
 builder.Services.AddScoped<RegistrarSesion>();
+builder.Services.AddScoped<CerrarSesion>();
+builder.Services.AddScoped<CerrarTodasLasSesiones>();
 
 // ---------- Matchmaking persistente (Fase 10) ----------
 // Casos de uso del flujo: solicitar (insert + cruce), cancelar y consultar.

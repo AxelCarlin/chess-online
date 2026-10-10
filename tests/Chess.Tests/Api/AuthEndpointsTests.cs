@@ -240,6 +240,111 @@ public sealed class AuthEndpointsTests : IClassFixture<ApiPruebaFactory>
         }
     }
 
+    // ---- Ronda U: logout y cierre de todas las sesiones ----
+
+    [Fact]
+    public async Task Logout_invalida_el_token_actual()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correo));
+            var token = await LoginAsync(cliente, correo);
+
+            Assert.Equal(HttpStatusCode.OK, (await ConTokenAsync(cliente, "/api/auth/me", token)).StatusCode);
+
+            var logout = await PostConTokenAsync(cliente, "/api/auth/logout", token);
+            Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+
+            // El token sigue firmado y vigente, pero su sesión quedó cerrada.
+            Assert.Equal(HttpStatusCode.Unauthorized, (await ConTokenAsync(cliente, "/api/auth/me", token)).StatusCode);
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    [Fact]
+    public async Task Logout_no_afecta_a_otro_token_del_mismo_usuario()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correo));
+            var token1 = await LoginAsync(cliente, correo);
+            var token2 = await LoginAsync(cliente, correo);
+
+            Assert.Equal(HttpStatusCode.NoContent, (await PostConTokenAsync(cliente, "/api/auth/logout", token1)).StatusCode);
+
+            Assert.Equal(HttpStatusCode.Unauthorized, (await ConTokenAsync(cliente, "/api/auth/me", token1)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await ConTokenAsync(cliente, "/api/auth/me", token2)).StatusCode);
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    [Fact]
+    public async Task Logout_todo_invalida_todos_los_tokens_del_usuario()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correo));
+            var token1 = await LoginAsync(cliente, correo);
+            var token2 = await LoginAsync(cliente, correo);
+
+            Assert.Equal(HttpStatusCode.NoContent, (await PostConTokenAsync(cliente, "/api/auth/logout-todo", token1)).StatusCode);
+
+            Assert.Equal(HttpStatusCode.Unauthorized, (await ConTokenAsync(cliente, "/api/auth/me", token1)).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await ConTokenAsync(cliente, "/api/auth/me", token2)).StatusCode);
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    [Fact]
+    public async Task Logout_todo_no_afecta_a_otro_usuario()
+    {
+        var correoA = CorreoUnico();
+        var correoB = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correoA));
+            await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correoB));
+            var tokenA = await LoginAsync(cliente, correoA);
+            var tokenB = await LoginAsync(cliente, correoB);
+
+            Assert.Equal(HttpStatusCode.NoContent, (await PostConTokenAsync(cliente, "/api/auth/logout-todo", tokenA)).StatusCode);
+
+            Assert.Equal(HttpStatusCode.Unauthorized, (await ConTokenAsync(cliente, "/api/auth/me", tokenA)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await ConTokenAsync(cliente, "/api/auth/me", tokenB)).StatusCode);
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correoA, correoB);
+        }
+    }
+
+    [Fact]
+    public async Task Logout_sin_token_devuelve_401()
+    {
+        using var cliente = CrearCliente();
+
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await cliente.PostAsync("/api/auth/logout", content: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await cliente.PostAsync("/api/auth/logout-todo", content: null)).StatusCode);
+    }
+
     [Fact]
     public async Task Me_sin_token_devuelve_401()
     {
@@ -366,6 +471,21 @@ public sealed class AuthEndpointsTests : IClassFixture<ApiPruebaFactory>
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         var token = (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
         return (id, token);
+    }
+
+    private static async Task<string> LoginAsync(HttpClient cliente, string correo)
+    {
+        var login = await cliente.PostAsJsonAsync("/api/auth/login",
+            new { correo, contrasena = "clave-#Segura1" });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        return (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+    }
+
+    private static Task<HttpResponseMessage> PostConTokenAsync(HttpClient cliente, string ruta, string token)
+    {
+        var peticion = new HttpRequestMessage(HttpMethod.Post, ruta);
+        peticion.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return cliente.SendAsync(peticion);
     }
 
     private async Task<int> CerrarSesionesAsync(int idUsuario)
