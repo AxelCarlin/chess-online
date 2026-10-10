@@ -12,6 +12,8 @@ export const en: Record<ClaveI18n, string> = {
   'nav.ranking': 'ranking',
   'nav.entrar': 'sign in',
   'nav.cuenta': 'account',
+  'nav.grupo.juego': 'Game',
+  'nav.grupo.personal': 'Personal',
 
   'ui.idioma': 'LANGUAGE',
   'ui.modo': 'MODE',

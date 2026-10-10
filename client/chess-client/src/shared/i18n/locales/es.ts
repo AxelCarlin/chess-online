@@ -12,6 +12,8 @@ export const es = {
   'nav.ranking': 'ranking',
   'nav.entrar': 'entrar',
   'nav.cuenta': 'cuenta',
+  'nav.grupo.juego': 'Juego',
+  'nav.grupo.personal': 'Personal',
 
   'ui.idioma': 'IDIOMA',
   'ui.modo': 'MODO',

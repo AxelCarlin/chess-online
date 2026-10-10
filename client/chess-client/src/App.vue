@@ -1,87 +1,43 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import type { Component } from 'vue'
-import { History, Home, LogOut, Menu, Shield, Trophy, UserRound } from 'lucide-vue-next'
+import { RouterView, useRoute } from 'vue-router'
+import { Menu } from 'lucide-vue-next'
 import { useI18n } from '@/shared/i18n'
-import type { ClaveI18n } from '@/shared/i18n'
 import { useSesionStore } from '@/shared/stores/sesion'
+import Sidebar from '@/shared/components/Sidebar.vue'
 import IdiomaToggle from '@/shared/components/IdiomaToggle.vue'
 import TemaToggle from '@/shared/components/TemaToggle.vue'
 
 const { t } = useI18n()
 const ruta = useRoute()
-const router = useRouter()
 const sesion = useSesionStore()
 
 const menuAbierto = ref(false)
 
 watch(
   () => ruta?.fullPath,
-  () => {
-    menuAbierto.value = false
-  },
+  () => { menuAbierto.value = false },
 )
 
-// Navegación de la zona autenticada. Los hitos siguientes añaden ítems a
-// medida que existen sus rutas; no hay entrada sin destino real.
-const enlaces: { to: string; clave: ClaveI18n; icono: Component }[] = [
-  { to: '/', clave: 'nav.sala', icono: Home },
-  { to: '/historial', clave: 'nav.historial', icono: History },
-  { to: '/ranking', clave: 'nav.ranking', icono: Trophy },
-  { to: '/perfil', clave: 'nav.perfil', icono: UserRound },
-  { to: '/cuenta', clave: 'nav.cuenta', icono: Shield },
-]
-
-const titulo = computed(() => (ruta?.meta?.titulo ? t(ruta.meta.titulo) : t('app.nombre')))
-
-async function salir(): Promise<void> {
-  await sesion.salir()
-  await router.replace({ name: 'login' })
-}
+const titulo = computed(() =>
+  ruta?.meta?.titulo ? t(ruta.meta.titulo) : t('app.nombre'),
+)
 </script>
 
 <template>
   <div v-if="sesion.autenticado" class="app-shell">
-    <aside
-      class="sb"
-      :class="{ 'sb--drawer': menuAbierto }"
-      aria-label="Navegación principal"
-    >
-      <header class="sb__hd">
-        <span class="sb__mono" aria-hidden="true">♞</span>
-        <span class="sb__wm">{{ t('app.nombre') }}</span>
-      </header>
+    <!-- Sidebar (contiene nav, píldora deslizante, pie con usuario) -->
+    <Sidebar :open="menuAbierto" @close="menuAbierto = false" />
 
-      <nav class="sb__nav" aria-label="Principal">
-        <RouterLink
-          v-for="e in enlaces"
-          :key="e.to"
-          :to="e.to"
-          class="sb__a"
-          @click="menuAbierto = false"
-        >
-          <component :is="e.icono" :size="18" :stroke-width="1.5" />
-          <span class="sb__lb">{{ t(e.clave) }}</span>
-        </RouterLink>
-      </nav>
-
-      <div class="sb__pies">
-        <IdiomaToggle />
-        <TemaToggle />
-        <button class="btn btn--fantasma btn--sm" type="button" @click="salir">
-          <LogOut :size="14" :stroke-width="1.5" />
-          {{ t('cuenta.cerrarSesion') }}
-        </button>
-      </div>
-    </aside>
-
+    <!-- Scrim (solo visible en móvil con cajón abierto) -->
     <div v-if="menuAbierto" class="scrim" @click="menuAbierto = false" />
 
+    <!-- Contenido principal -->
     <div class="app-content">
-      <div class="app-topbar">
+      <div class="top">
+        <!-- Botón menú (solo móvil) -->
         <button
-          class="btn-icon"
+          class="btn-icon top-btn-menu"
           type="button"
           aria-label="Abrir menú"
           :aria-expanded="menuAbierto"
@@ -89,8 +45,15 @@ async function salir(): Promise<void> {
         >
           <Menu :size="18" :stroke-width="1.5" />
         </button>
-        <span class="app-topbar__title">{{ titulo }}</span>
+
+        <span class="lbl">[{{ titulo }}]</span>
+        <span class="sp" />
+
+        <!-- Controles de tema e idioma en la barra superior -->
+        <TemaToggle />
+        <IdiomaToggle />
       </div>
+
       <main class="app-main">
         <RouterView />
       </main>
@@ -100,3 +63,47 @@ async function salir(): Promise<void> {
   <!-- Sin sesión: pantalla completa (login/registro), sin shell. -->
   <RouterView v-else />
 </template>
+
+<style scoped>
+/* ── Top bar (replica el .top del HTML de referencia) ──────── */
+.top {
+  height: var(--shell-top, 76px);
+  flex: none;
+  border-bottom: 1px solid var(--bd);
+  display: flex;
+  align-items: center;
+  padding: 0 32px;
+  gap: 12px;
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.sp {
+  flex: 1;
+}
+
+.lbl {
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t3);
+}
+
+/* Botón de menú: oculto en desktop, visible < 640px */
+.top-btn-menu {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .top-btn-menu {
+    display: grid;
+  }
+
+  .top {
+    padding: 0 20px;
+  }
+}
+</style>
