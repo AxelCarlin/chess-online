@@ -4,6 +4,7 @@ using Chess.Infrastructure.Persistence;
 using Chess.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Chess.Tests.Infrastructure;
 
@@ -146,6 +147,37 @@ public class IntegracionLogrosTests
         }
     }
 
+    [Fact]
+    public async Task Indice_unico_de_LogroUsuario_rechaza_duplicados()
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var idUsuario = await PrepararJugadorAsync(db, jugadas: 1, ganadas: 1, rachaMaxima: 1);
+
+        try
+        {
+            // Dos escrituras que leen "sin fila" e insertan la misma tupla: el
+            // índice único (IdUsuario, IdLogro) debe rechazar a la segunda. Es la
+            // red de seguridad en la que se apoya el ON CONFLICT del upsert.
+            using var alcanceA = _fixture.CrearScope();
+            using var alcanceB = _fixture.CrearScope();
+            var dbA = alcanceA.ServiceProvider.GetRequiredService<ChessDbContext>();
+            var dbB = alcanceB.ServiceProvider.GetRequiredService<ChessDbContext>();
+
+            var ahora = DateTime.UtcNow;
+            dbA.LogrosUsuario.Add(NuevaFilaDeLogro(idUsuario, ahora));
+            dbB.LogrosUsuario.Add(NuevaFilaDeLogro(idUsuario, ahora));
+            await dbA.SaveChangesAsync();
+
+            var excepcion = await Assert.ThrowsAsync<DbUpdateException>(() => dbB.SaveChangesAsync());
+            Assert.True(ContieneSqlState(excepcion, PostgresErrorCodes.UniqueViolation));
+        }
+        finally
+        {
+            await PruebasDatos.LimpiarAsync(db, idsUsuarios: [idUsuario]);
+        }
+    }
+
     /// <summary>Ejecuta N evaluaciones de logros desde scopes independientes, en paralelo.</summary>
     private async Task AplicarEnParaleloAsync(int idUsuario, int tareas)
     {
@@ -163,6 +195,31 @@ public class IntegracionLogrosTests
                 alcance.Dispose();
             }
         }
+    }
+
+    private static LogroUsuarioEntity NuevaFilaDeLogro(int idUsuario, DateTime ahora) => new()
+    {
+        Progreso = 1,
+        FechaObtencion = ahora,
+        FechaCreacion = ahora,
+        Estatus = 1,
+        IdUsuarioCrea = 1,
+        IdUsuario = idUsuario,
+        IdLogro = LogroJugarPrimera,
+    };
+
+    /// <summary>Detecta un SQLSTATE concreto (p. ej. único 23505) en la cadena de excepciones.</summary>
+    private static bool ContieneSqlState(Exception ex, string sqlState)
+    {
+        for (var actual = ex; actual is not null; actual = actual.InnerException)
+        {
+            if (actual is PostgresException postgres && postgres.SqlState == sqlState)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
 
