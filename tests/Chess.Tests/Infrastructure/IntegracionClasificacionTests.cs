@@ -24,6 +24,13 @@ public class IntegracionClasificacionTests
     private const string DespuesG4 = "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq g3 0 2";
     private const string MatePastorFinal = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3";
 
+    // Ids de los logros sembrados (Fase 18, T18.1) usados por las aserciones.
+    private const int LogroJugarPrimera = 1;
+    private const int LogroJugarDiez = 2;
+    private const int LogroGanarPrimera = 3;
+    private const int LogroRachaTres = 5;
+    private const int LogroRachaCinco = 6;
+
     private readonly FixturePostgres _fixture;
 
     public IntegracionClasificacionTests(FixturePostgres fixture) => _fixture = fixture;
@@ -352,6 +359,215 @@ public class IntegracionClasificacionTests
         }
     }
 
+    // ---------------------------------------------------------------------
+    // Fase 18 (T18.6): logros y rachas.
+    // ---------------------------------------------------------------------
+
+    [Fact]
+    public async Task Los_logros_avanzan_su_progreso_y_solo_se_desbloquean_una_vez()
+    {
+        using var setup = _fixture.CrearScope();
+        var db = setup.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var sufijo = PruebasDatos.SufijoUnico();
+        var idJugador = await PruebasDatos.CrearUsuarioAsync(db, $"logro-jugador-{sufijo}@test.local");
+        var idRival = await PruebasDatos.CrearUsuarioAsync(db, $"logro-rival-{sufijo}@test.local");
+        var jugadas = new List<(int IdPartida, int IdConfiguracion)>();
+        var fechaPrimerDesbloqueo = default(DateTime);
+
+        try
+        {
+            // Primera victoria: desbloquea «Jugar la primera partida» y
+            // «Ganar la primera partida» (ambas con Meta 1).
+            jugadas.Add(await JugarAsync(idJugador, idRival, ResultadoPartida.VictoriaBlancas));
+
+            using (var trasPrimera = _fixture.CrearScope())
+            {
+                var db1 = trasPrimera.ServiceProvider.GetRequiredService<ChessDbContext>();
+                var primera = await db1.LogrosUsuario.SingleAsync(lu =>
+                    lu.IdUsuario == idJugador && lu.IdLogro == LogroGanarPrimera);
+                Assert.Equal(1, primera.Progreso);
+                Assert.NotNull(primera.FechaObtencion);
+                fechaPrimerDesbloqueo = primera.FechaObtencion!.Value;
+            }
+
+            // Segunda victoria: el progreso avanza, pero el desbloqueo no se
+            // registra dos veces y «Jugar 10 partidas» sigue pendiente.
+            jugadas.Add(await JugarAsync(idJugador, idRival, ResultadoPartida.VictoriaBlancas));
+
+            using var verificacion = _fixture.CrearScope();
+            var dbv = verificacion.ServiceProvider.GetRequiredService<ChessDbContext>();
+            var logros = await dbv.LogrosUsuario
+                .Where(lu => lu.IdUsuario == idJugador)
+                .ToListAsync();
+
+            var ganarPrimera = logros.Single(lu => lu.IdLogro == LogroGanarPrimera);
+            Assert.Equal(2, ganarPrimera.Progreso);
+            Assert.Equal(fechaPrimerDesbloqueo, ganarPrimera.FechaObtencion!.Value);
+            Assert.Single(logros, lu => lu.IdLogro == LogroGanarPrimera);
+
+            var jugarPrimera = logros.Single(lu => lu.IdLogro == LogroJugarPrimera);
+            Assert.Equal(2, jugarPrimera.Progreso);
+            Assert.NotNull(jugarPrimera.FechaObtencion);
+
+            var jugarDiez = logros.Single(lu => lu.IdLogro == LogroJugarDiez);
+            Assert.Equal(2, jugarDiez.Progreso);
+            Assert.Null(jugarDiez.FechaObtencion);
+        }
+        finally
+        {
+            await LimpiarJugadasAsync(db, jugadas, [idJugador, idRival]);
+        }
+    }
+
+    [Fact]
+    public async Task La_racha_de_victorias_se_corta_con_tablas_y_se_reinicia()
+    {
+        using var setup = _fixture.CrearScope();
+        var db = setup.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var sufijo = PruebasDatos.SufijoUnico();
+        var idJugador = await PruebasDatos.CrearUsuarioAsync(db, $"racha-jugador-{sufijo}@test.local");
+        var idRival = await PruebasDatos.CrearUsuarioAsync(db, $"racha-rival-{sufijo}@test.local");
+        var jugadas = new List<(int IdPartida, int IdConfiguracion)>();
+
+        try
+        {
+            jugadas.Add(await JugarAsync(idJugador, idRival, ResultadoPartida.VictoriaBlancas));
+            jugadas.Add(await JugarAsync(idJugador, idRival, ResultadoPartida.VictoriaBlancas));
+            await AssertRachaAsync(idJugador, valorActual: 2, valorMaximo: 2);
+
+            // Unas tablas cortan la racha igual que una derrota.
+            jugadas.Add(await JugarAsync(idJugador, idRival, ResultadoPartida.Tablas));
+            await AssertRachaAsync(idJugador, valorActual: 0, valorMaximo: 2);
+
+            // Ganar de nuevo reinicia el contador actual sin perder el máximo.
+            jugadas.Add(await JugarAsync(idJugador, idRival, ResultadoPartida.VictoriaBlancas));
+            await AssertRachaAsync(idJugador, valorActual: 1, valorMaximo: 2);
+        }
+        finally
+        {
+            await LimpiarJugadasAsync(db, jugadas, [idJugador, idRival]);
+        }
+    }
+
+    [Fact]
+    public async Task La_racha_maxima_se_conserva_y_desbloquea_su_logro()
+    {
+        using var setup = _fixture.CrearScope();
+        var db = setup.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var sufijo = PruebasDatos.SufijoUnico();
+        var idJugador = await PruebasDatos.CrearUsuarioAsync(db, $"maxracha-jugador-{sufijo}@test.local");
+        var idRival = await PruebasDatos.CrearUsuarioAsync(db, $"maxracha-rival-{sufijo}@test.local");
+        var jugadas = new List<(int IdPartida, int IdConfiguracion)>();
+        var fechaDesbloqueoRacha = default(DateTime);
+
+        try
+        {
+            // Tres victorias consecutivas: desbloquea «Ganar 3 partidas
+            // consecutivas» (Meta 3) pero no «Ganar 5» (Meta 5).
+            jugadas.Add(await JugarAsync(idJugador, idRival, ResultadoPartida.VictoriaBlancas));
+            jugadas.Add(await JugarAsync(idJugador, idRival, ResultadoPartida.VictoriaBlancas));
+            jugadas.Add(await JugarAsync(idJugador, idRival, ResultadoPartida.VictoriaBlancas));
+            await AssertRachaAsync(idJugador, valorActual: 3, valorMaximo: 3);
+
+            using (var trasTres = _fixture.CrearScope())
+            {
+                var db3 = trasTres.ServiceProvider.GetRequiredService<ChessDbContext>();
+                var logroTres = await db3.LogrosUsuario.SingleAsync(lu =>
+                    lu.IdUsuario == idJugador && lu.IdLogro == LogroRachaTres);
+                Assert.Equal(3, logroTres.Progreso);
+                Assert.NotNull(logroTres.FechaObtencion);
+                fechaDesbloqueoRacha = logroTres.FechaObtencion!.Value;
+
+                var logroCinco = await db3.LogrosUsuario.SingleAsync(lu =>
+                    lu.IdUsuario == idJugador && lu.IdLogro == LogroRachaCinco);
+                Assert.Equal(3, logroCinco.Progreso);
+                Assert.Null(logroCinco.FechaObtencion);
+            }
+
+            // La derrota reinicia la racha actual pero conserva el máximo y el
+            // logro de racha ya desbloqueado.
+            jugadas.Add(await JugarAsync(idJugador, idRival, ResultadoPartida.VictoriaNegras));
+            await AssertRachaAsync(idJugador, valorActual: 0, valorMaximo: 3);
+
+            using var verificacion = _fixture.CrearScope();
+            var dbv = verificacion.ServiceProvider.GetRequiredService<ChessDbContext>();
+            var logroTresFinal = await dbv.LogrosUsuario.SingleAsync(lu =>
+                lu.IdUsuario == idJugador && lu.IdLogro == LogroRachaTres);
+            Assert.Equal(3, logroTresFinal.Progreso);
+            Assert.Equal(fechaDesbloqueoRacha, logroTresFinal.FechaObtencion!.Value);
+        }
+        finally
+        {
+            await LimpiarJugadasAsync(db, jugadas, [idJugador, idRival]);
+        }
+    }
+
+    /// <summary>
+    /// Crea y finaliza (con la ruta real de finalización y su liquidación) una
+    /// partida entre los dos jugadores indicados, con su configuración.
+    /// </summary>
+    private async Task<(int IdPartida, int IdConfiguracion)> JugarAsync(
+        int idBlanco,
+        int idNegro,
+        ResultadoPartida resultado)
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var partidas = scope.ServiceProvider.GetRequiredService<IPartidaRepository>();
+        var transaccion = scope.ServiceProvider.GetRequiredService<ITransaccionBaseDatos>();
+        var idConfiguracion = await PruebasDatos.CrearConfiguracionAsync(db);
+
+        var creador = new CrearPartida(
+            partidas,
+            scope.ServiceProvider.GetRequiredService<IUsuarioRepository>(),
+            transaccion);
+        var creada = await creador.EjecutarAsync(
+            new CrearPartidaCommand(idBlanco, idNegro, 1, 1, idConfiguracion, 1));
+        if (creada.IsFailure)
+        {
+            throw new InvalidOperationException(creada.Error!.Value.Message);
+        }
+
+        var finalizador = new FinalizarPartida(partidas, transaccion, LiquidacionDe(scope));
+        var fin = await finalizador.EjecutarAsync(new FinalizarPartidaCommand(
+            creada.Value!.IdPartida, resultado, MotivoFinalizacionPartida.Tablas, null));
+        if (fin.IsFailure)
+        {
+            throw new InvalidOperationException(fin.Error!.Value.Message);
+        }
+
+        return (creada.Value.IdPartida, idConfiguracion);
+    }
+
+    private async Task AssertRachaAsync(int idUsuario, int valorActual, int valorMaximo)
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var racha = await db.RachasUsuario.SingleAsync(r =>
+            r.IdUsuario == idUsuario &&
+            r.IdTipoRacha == (int)TipoRacha.VictoriasConsecutivas);
+        Assert.Equal(valorActual, racha.ValorActual);
+        Assert.Equal(valorMaximo, racha.ValorMaximo);
+    }
+
+    private static async Task LimpiarJugadasAsync(
+        ChessDbContext db,
+        IEnumerable<(int IdPartida, int IdConfiguracion)> jugadas,
+        IEnumerable<int> idsUsuarios)
+    {
+        // Primero todas las partidas (cascada de participantes/movimientos),
+        // después las configuraciones y por último los usuarios (FKs 1:N).
+        foreach (var (idPartida, _) in jugadas)
+        {
+            await PruebasDatos.LimpiarAsync(db, idPartida: idPartida);
+        }
+
+        await PruebasDatos.LimpiarAsync(
+            db,
+            idsUsuarios: idsUsuarios,
+            idsConfiguraciones: jugadas.Select(j => j.IdConfiguracion));
+    }
+
     private static LiquidarPartidaFin LiquidacionDe(IServiceScope scope) => new(
         new ActualizarClasificacionPartida(
             scope.ServiceProvider.GetRequiredService<IPartidaRepository>(),
@@ -359,6 +575,10 @@ public class IntegracionClasificacionTests
         new ActualizarEstadisticasPartida(
             scope.ServiceProvider.GetRequiredService<IPartidaRepository>(),
             scope.ServiceProvider.GetRequiredService<IEstadisticasRepository>()),
+        new ActualizarRachasYLogrosPartida(
+            scope.ServiceProvider.GetRequiredService<IPartidaRepository>(),
+            scope.ServiceProvider.GetRequiredService<IEstadisticasRepository>(),
+            new DesbloquearLogro(scope.ServiceProvider.GetRequiredService<IEstadisticasRepository>())),
         scope.ServiceProvider.GetRequiredService<ITransaccionBaseDatos>());
 
     private static async Task VerificarLiquidacionAsync(

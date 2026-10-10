@@ -2,7 +2,7 @@
 """Fase 5 — Verificación de seeds.
 
 Valida contra PostgreSQL:
-  1. Conteos esperados de las 16 tablas sembradas y 0 filas en las 21 restantes.
+  1. Conteos esperados de las 19 tablas sembradas y 0 filas en las 18 restantes.
   2. Invariantes del usuario sistema (Id=1, auto-referencia, sin usuarios reales).
   3. Invariantes de Casilla (64, a1..h8, 8 por columna/fila, X/Y en rango).
   4. Integridad UNIQUE: sin duplicados en las restricciones únicas de tablas sembradas.
@@ -39,6 +39,9 @@ EXPECTED = OrderedDict([
     ("TipoEventoPartida", 4),
     ("TipoEventoReloj", 3),
     ("SistemaClasificacion", 1),
+    ("TipoRacha", 1),
+    ("TipoLogro", 3),
+    ("Logro", 6),
 ])
 
 # Las 37 tablas del modelo (orden alfabético).
@@ -233,7 +236,7 @@ def main():
         for f in FAILURES:
             print(f"  - {f}")
         sys.exit(1)
-    print(f"RESULTADO: OK — {len(EXPECTED)} tablas sembradas, 21 tablas vacías, "
+    print(f"RESULTADO: OK — {len(EXPECTED)} tablas sembradas, {len(ALL_TABLES) - len(EXPECTED)} tablas vacías, "
           f"usuario sistema presente, UNIQUE y FK íntegros.")
 
 

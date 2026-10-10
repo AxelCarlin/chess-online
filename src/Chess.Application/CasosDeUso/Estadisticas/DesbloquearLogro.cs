@@ -4,14 +4,10 @@ using Chess.Application.Abstractions.Persistence;
 namespace Chess.Application.CasosDeUso.Estadisticas;
 
 /// <summary>
-/// Caso de uso para desbloquear un logro. Verifica idempotencia y, en fases
-/// posteriores, evalúa las condiciones del logro y lo persiste.
+/// Evalúa y persiste el progreso/desbloqueo de los logros de un usuario
+/// (Fase 18, T18.4) a partir de su proyección de estadísticas y su racha.
+/// Idempotente: el desbloqueo se registra una sola vez (<c>FechaObtencion</c>).
 /// </summary>
-/// <remarks>
-/// Fase 0 (estabilización): solo se comprueba si el logro ya estaba
-/// desbloqueado. La evaluación de condiciones y el registro en
-/// <c>LogroUsuario</c> se implementan en la Fase 18.
-/// </remarks>
 public sealed class DesbloquearLogro
 {
     private readonly IEstadisticasRepository _estadisticasRepo;
@@ -23,18 +19,9 @@ public sealed class DesbloquearLogro
 
     public async Task<Result> EjecutarAsync(
         int idUsuario,
-        string tipoLogro,
         CancellationToken ct = default)
     {
-        var yaDesbloqueado = await _estadisticasRepo.VerificarLogroAsync(idUsuario, tipoLogro, ct);
-        if (yaDesbloqueado)
-        {
-            return Result.Failure(new(
-                ErrorCode.LogroDuplicado,
-                "Este logro ya fue desbloqueado previamente."));
-        }
-
-        throw new NotImplementedException(
-            "La evaluación y el registro de logros se implementan en la Fase 18.");
+        await _estadisticasRepo.AplicarLogrosAsync(idUsuario, ct).ConfigureAwait(false);
+        return Result.Success();
     }
 }

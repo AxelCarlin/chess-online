@@ -34,6 +34,32 @@ public interface IEstadisticasRepository
         string tipoLogro,
         CancellationToken ct = default);
 
+    /// <summary>Logros del usuario (desbloqueados y en progreso), para el
+    /// endpoint <c>GET /api/logros</c>.</summary>
+    Task<List<LogroDatos>> ObtenerLogrosAsync(
+        int idUsuario,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Actualiza la racha de victorias consecutivas del jugador (Fase 18):
+    /// suma uno si ganó (con su máximo histórico) o la reinicia a cero si
+    /// perdió o empató. Upsert por <c>(IdUsuario, IdTipoRacha)</c>.
+    /// </summary>
+    Task ActualizarRachaVictoriasAsync(
+        int idUsuario,
+        bool gano,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Evalúa la <c>Meta</c> de cada logro activo contra el progreso del usuario
+    /// (partidas jugadas, victorias y racha máxima) y persiste el avance en
+    /// <c>LogroUsuario</c> (upsert idempotente por <c>(IdUsuario, IdLogro)</c>).
+    /// El desbloqueo se registra una sola vez (<c>FechaObtencion</c>).
+    /// </summary>
+    Task AplicarLogrosAsync(
+        int idUsuario,
+        CancellationToken ct = default);
+
     /// <summary>
     /// Actualiza la proyección <c>EstadisticaJugador</c> tras la liquidación de
     /// una partida (ganadas/perdidas/tablas por jugador, según el resultado).

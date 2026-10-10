@@ -8,6 +8,7 @@ namespace Chess.Tests.Application.Fakes;
 public sealed class FakeEstadisticasRepository : IEstadisticasRepository
 {
     public Dictionary<int, EstadisticasUsuarioDatos> Estadisticas { get; } = [];
+    public Dictionary<int, List<LogroDatos>> Logros { get; } = [];
 
     public Task<EstadisticasUsuarioDatos?> ObtenerEstadisticasUsuarioAsync(
         int idUsuario,
@@ -27,6 +28,22 @@ public sealed class FakeEstadisticasRepository : IEstadisticasRepository
         CancellationToken ct = default)
         => Task.FromResult(false);
 
+    public Task<List<LogroDatos>> ObtenerLogrosAsync(
+        int idUsuario,
+        CancellationToken ct = default)
+        => Task.FromResult(Logros.TryGetValue(idUsuario, out var logros) ? logros : new List<LogroDatos>());
+
+    public Task ActualizarRachaVictoriasAsync(
+        int idUsuario,
+        bool gano,
+        CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    public Task AplicarLogrosAsync(
+        int idUsuario,
+        CancellationToken ct = default)
+        => Task.CompletedTask;
+
     public Task ActualizarDespuesDePartidaAsync(
         int idPartida,
         int idUsuarioBlancas,
@@ -38,6 +55,12 @@ public sealed class FakeEstadisticasRepository : IEstadisticasRepository
     public FakeEstadisticasRepository ConEstadisticas(EstadisticasUsuarioDatos estadisticas)
     {
         Estadisticas[estadisticas.IdUsuario] = estadisticas;
+        return this;
+    }
+
+    public FakeEstadisticasRepository ConLogros(int idUsuario, List<LogroDatos> logros)
+    {
+        Logros[idUsuario] = logros;
         return this;
     }
 }

@@ -134,8 +134,10 @@ internal static class PruebasDatos
             if (lista.Length > 0)
             {
                 // Dependientes de Usuario creados por la liquidación Elo (Fase 16)
-                // y la proyección de estadísticas (Fase 17).
+                // y la proyección de estadísticas/rachas/logros (Fase 17-18).
                 await db.EstadisticasJugador.Where(e => lista.Contains(e.IdUsuario)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+                await db.RachasUsuario.Where(r => lista.Contains(r.IdUsuario)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+                await db.LogrosUsuario.Where(lu => lista.Contains(lu.IdUsuario)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
                 await db.HistorialesClasificacion.Where(h => lista.Contains(h.IdUsuario)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
                 await db.ClasificacionesUsuario.Where(c => lista.Contains(c.IdUsuario)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
                 await db.Usuarios.Where(u => lista.Contains(u.Id)).ExecuteDeleteAsync(ct).ConfigureAwait(false);

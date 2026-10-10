@@ -472,6 +472,10 @@ CREATE UNIQUE INDEX ON "LogroUsuario" ("IdUsuario", "IdLogro");
 -- jugador para que el upsert de la liquidación sea atómico (ON CONFLICT).
 CREATE UNIQUE INDEX ON "EstadisticaJugador" ("IdUsuario");
 
+-- Racha por usuario y tipo (Fase 18, D1): una única fila por
+-- (jugador, tipo de racha) para el upsert atómico de la liquidación.
+CREATE UNIQUE INDEX ON "RachaUsuario" ("IdUsuario", "IdTipoRacha");
+
 ALTER TABLE "Usuario" ADD FOREIGN KEY ("IdEstadoUsuario") REFERENCES "EstadoUsuario" ("Id") DEFERRABLE INITIALLY IMMEDIATE;
 
 ALTER TABLE "Usuario" ADD FOREIGN KEY ("IdUsuarioCrea") REFERENCES "Usuario" ("Id") DEFERRABLE INITIALLY IMMEDIATE;

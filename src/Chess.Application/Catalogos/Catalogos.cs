@@ -61,6 +61,29 @@ public enum TipoMovimiento
     Promocion = 5,
 }
 
+/// <summary>Tipos de racha (IDs coherentes con seed.sql, tabla TipoRacha).</summary>
+public enum TipoRacha
+{
+    /// <summary>Victorias consecutivas: una derrota o unas tablas la reinician.</summary>
+    VictoriasConsecutivas = 1,
+}
+
+/// <summary>
+/// Tipos de logro (IDs coherentes con seed.sql, tabla TipoLogro). Determinan
+/// contra qué progreso se evalúa la <c>Meta</c> de cada <c>Logro</c>.
+/// </summary>
+public enum TipoLogro
+{
+    /// <summary>Progreso = partidas jugadas (<c>EstadisticaJugador.PartidasJugadas</c>).</summary>
+    PartidasJugadas = 1,
+
+    /// <summary>Progreso = partidas ganadas (<c>EstadisticaJugador.PartidasGanadas</c>).</summary>
+    Victorias = 2,
+
+    /// <summary>Progreso = mejor racha de victorias (<c>RachaUsuario.ValorMaximo</c>).</summary>
+    RachaVictorias = 3,
+}
+
 /// <summary>Parámetros fijos de la aplicación (decisión Fase 2: el registro de
 /// usuarios reales firma con el usuario sistema).</summary>
 public static class ParametrosAplicacion

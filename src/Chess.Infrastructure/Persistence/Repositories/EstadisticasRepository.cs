@@ -72,19 +72,8 @@ public sealed class EstadisticasRepository : IEstadisticasRepository
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        // Logros desbloqueados (se pueblan en la Fase 18): sin filas, lista vacía.
-        var logros = await _db.LogrosUsuario.AsNoTracking()
-            .Where(lu => lu.IdUsuario == idUsuario)
-            .OrderBy(lu => lu.IdLogro)
-            .Select(lu => new LogroDatos
-            {
-                Tipo = lu.IdLogroNavigation.IdTipoLogroNavigation.Descripcion,
-                Descripcion = lu.IdLogroNavigation.Descripcion,
-                FechaDesbloqueo = lu.FechaObtencion,
-                EstaActivo = lu.Estatus == 1,
-            })
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
+        // Logros desbloqueados y en progreso (Fase 18).
+        var logros = await ObtenerLogrosAsync(idUsuario, ct).ConfigureAwait(false);
 
         return new EstadisticasUsuarioDatos
         {
@@ -154,8 +143,137 @@ public sealed class EstadisticasRepository : IEstadisticasRepository
         int idUsuario,
         string tipoLogro,
         CancellationToken ct = default)
-        => throw new NotImplementedException(
-            "La verificación de logros se implementa en la Fase 18.");
+        => _db.LogrosUsuario.AsNoTracking().AnyAsync(lu =>
+            lu.IdUsuario == idUsuario &&
+            lu.FechaObtencion != null &&
+            lu.IdLogroNavigation.Descripcion == tipoLogro, ct);
+
+    public Task<List<LogroDatos>> ObtenerLogrosAsync(
+        int idUsuario,
+        CancellationToken ct = default)
+        => _db.LogrosUsuario.AsNoTracking()
+            .Where(lu => lu.IdUsuario == idUsuario)
+            .OrderBy(lu => lu.IdLogro)
+            .Select(lu => new LogroDatos
+            {
+                Tipo = lu.IdLogroNavigation.IdTipoLogroNavigation.Descripcion,
+                Descripcion = lu.IdLogroNavigation.Descripcion,
+                FechaDesbloqueo = lu.FechaObtencion,
+                EstaActivo = lu.Estatus == 1,
+            })
+            .ToListAsync(ct);
+
+    public async Task ActualizarRachaVictoriasAsync(
+        int idUsuario,
+        bool gano,
+        CancellationToken ct = default)
+    {
+        var idTipoRacha = (int)TipoRacha.VictoriasConsecutivas;
+        var ahora = DateTime.UtcNow;
+
+        if (gano)
+        {
+            // Alta de la racha o incremento con actualización del máximo histórico.
+            await _db.Database.ExecuteSqlInterpolatedAsync($@"
+                INSERT INTO ""RachaUsuario""
+                    (""ValorActual"", ""ValorMaximo"", ""FechaInicio"", ""FechaFin"",
+                     ""FechaCreacion"", ""Estatus"", ""IdUsuarioCrea"", ""IdUsuario"", ""IdTipoRacha"")
+                VALUES (1, 1, {ahora}, NULL, {ahora}, 1,
+                        {ParametrosAplicacion.IdUsuarioSistema}, {idUsuario}, {idTipoRacha})
+                ON CONFLICT (""IdUsuario"", ""IdTipoRacha"") DO UPDATE SET
+                    ""ValorActual"" = ""RachaUsuario"".""ValorActual"" + 1,
+                    ""ValorMaximo"" = GREATEST(""RachaUsuario"".""ValorMaximo"", ""RachaUsuario"".""ValorActual"" + 1),
+                    ""FechaInicio"" = COALESCE(""RachaUsuario"".""FechaInicio"", {ahora}),
+                    ""FechaFin"" = NULL,
+                    ""FechaModificacion"" = {ahora},
+                    ""IdUsuarioModifica"" = {ParametrosAplicacion.IdUsuarioSistema}", ct)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        // Derrota o tablas: la racha se corta y se reinicia.
+        await _db.Database.ExecuteSqlInterpolatedAsync($@"
+            UPDATE ""RachaUsuario""
+            SET ""ValorActual"" = 0,
+                ""FechaFin"" = {ahora},
+                ""FechaModificacion"" = {ahora},
+                ""IdUsuarioModifica"" = {ParametrosAplicacion.IdUsuarioSistema}
+            WHERE ""IdUsuario"" = {idUsuario} AND ""IdTipoRacha"" = {idTipoRacha}", ct)
+            .ConfigureAwait(false);
+    }
+
+    public async Task AplicarLogrosAsync(int idUsuario, CancellationToken ct = default)
+    {
+        var jugador = await _db.EstadisticasJugador.AsNoTracking()
+            .FirstOrDefaultAsync(e => e.IdUsuario == idUsuario, ct)
+            .ConfigureAwait(false);
+
+        var racha = await _db.RachasUsuario.AsNoTracking()
+            .FirstOrDefaultAsync(r =>
+                r.IdUsuario == idUsuario &&
+                r.IdTipoRacha == (int)TipoRacha.VictoriasConsecutivas, ct)
+            .ConfigureAwait(false);
+
+        var progresoPorTipo = new Dictionary<int, int>
+        {
+            [(int)TipoLogro.PartidasJugadas] = jugador?.PartidasJugadas ?? 0,
+            [(int)TipoLogro.Victorias] = jugador?.PartidasGanadas ?? 0,
+            [(int)TipoLogro.RachaVictorias] = racha?.ValorMaximo ?? 0,
+        };
+
+        var logros = await _db.Logros.AsNoTracking()
+            .Where(l => l.Estatus == 1)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        var existentes = await _db.LogrosUsuario
+            .Where(lu => lu.IdUsuario == idUsuario)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        var ahora = DateTime.UtcNow;
+
+        foreach (var logro in logros)
+        {
+            if (!progresoPorTipo.TryGetValue(logro.IdTipoLogro, out var progreso))
+            {
+                continue;
+            }
+
+            var alcanzado = progreso >= logro.Meta;
+            var fila = existentes.FirstOrDefault(lu => lu.IdLogro == logro.Id);
+
+            if (fila is null)
+            {
+                _db.LogrosUsuario.Add(new LogroUsuarioEntity
+                {
+                    Progreso = progreso,
+                    FechaObtencion = alcanzado ? ahora : null,
+                    FechaCreacion = ahora,
+                    Estatus = 1,
+                    IdUsuarioCrea = ParametrosAplicacion.IdUsuarioSistema,
+                    IdUsuario = idUsuario,
+                    IdLogro = logro.Id,
+                });
+                continue;
+            }
+
+            if (progreso > fila.Progreso)
+            {
+                fila.Progreso = progreso;
+            }
+
+            // Desbloqueo único: la fecha se registra una sola vez.
+            if (alcanzado && fila.FechaObtencion is null)
+            {
+                fila.FechaObtencion = ahora;
+                fila.FechaModificacion = ahora;
+                fila.IdUsuarioModifica = ParametrosAplicacion.IdUsuarioSistema;
+            }
+        }
+
+        await _db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
 
     public async Task ActualizarDespuesDePartidaAsync(
         int idPartida,

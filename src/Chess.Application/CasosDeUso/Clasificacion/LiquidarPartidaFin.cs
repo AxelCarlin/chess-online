@@ -5,31 +5,32 @@ using Chess.Application.CasosDeUso.Estadisticas;
 namespace Chess.Application.CasosDeUso.Clasificacion;
 
 /// <summary>
-/// Punto único de liquidación al finalizar una partida (decisión de diseño 10):
-/// las cinco rutas de finalización (movimiento con mate/ahogado, tiempo,
-/// abandono, desconexión y adjudicación) lo invocan en lugar de dispersar la
-/// regla. Garantiza que la liquidación corra dentro de una transacción (reutiliza
-/// la del llamador si ya existe) y es el punto de extensión de las Fases 17
-/// (proyección de estadísticas) y 18 (rachas y logros).
+/// Punto único de liquidación al finalizar una partida (decisión de diseño 10).
+/// Garantiza que la liquidación corra dentro de una transacción (reutiliza la del
+/// llamador si ya existe) y extiende con estadísticas (Fase 17) y rachas/logros
+/// (Fase 18) cuando la liquidación Elo realmente se aplicó.
 /// </summary>
 /// <remarks>
-/// La proyección de estadísticas se aplica <b>solo cuando</b> la liquidación Elo
-/// devolvió "aplicada": si la partida ya estaba liquidada (no-op idempotente),
-/// no se vuelve a contabilizar en <c>EstadisticaJugador</c>.
+/// La proyección de estadísticas, rachas y logros se aplica <b>solo cuando</b>
+/// la liquidación Elo devolvió "aplicada": si la partida ya estaba liquidada
+/// (no-op idempotente), no se vuelven a contabilizar.
 /// </remarks>
 public sealed class LiquidarPartidaFin
 {
     private readonly ActualizarClasificacionPartida _elo;
     private readonly ActualizarEstadisticasPartida _estadisticas;
+    private readonly ActualizarRachasYLogrosPartida _rachasYLogros;
     private readonly ITransaccionBaseDatos _transacciones;
 
     public LiquidarPartidaFin(
         ActualizarClasificacionPartida elo,
         ActualizarEstadisticasPartida estadisticas,
+        ActualizarRachasYLogrosPartida rachasYLogros,
         ITransaccionBaseDatos transacciones)
     {
         _elo = elo;
         _estadisticas = estadisticas;
+        _rachasYLogros = rachasYLogros;
         _transacciones = transacciones;
     }
 
@@ -50,7 +51,13 @@ public sealed class LiquidarPartidaFin
             }
 
             var resultadoStats = await _estadisticas.EjecutarAsync(idPartida, ct).ConfigureAwait(false);
-            return resultadoStats.IsFailure ? resultadoStats : Result.Success();
+            if (resultadoStats.IsFailure)
+            {
+                return resultadoStats;
+            }
+
+            var resultadoLogros = await _rachasYLogros.EjecutarAsync(idPartida, ct).ConfigureAwait(false);
+            return resultadoLogros.IsFailure ? resultadoLogros : Result.Success();
         }, ct);
 
     /// <summary>
