@@ -10,7 +10,12 @@ Valida contra PostgreSQL:
   6. Snapshot de conteos de las 37 tablas (para comparar idempotencia entre
      una primera y una segunda ejecución del seed).
 
-Uso: python3 tools/phase5/verify_seed.py
+Por defecto asume un seed fresco (estricto). Con `--permitir-datos-ejecucion`
+(o `--allow-dirty`) la base puede tener datos de ejecución: el conteo de
+`Usuario` pasa a `>= 1` (usuario sistema) y las tablas no sembradas se reportan
+como [INFO] en vez de contarse como fallo.
+
+Uso: python3 tools/phase5/verify_seed.py [--permitir-datos-ejecucion]
 Salida: 0 = OK, 1 = fallo.
 """
 import os
@@ -108,13 +113,23 @@ def snapshot(env):
     return counts
 
 
-def verify_counts(counts):
+def verify_counts(counts, permitir_datos_ejecucion=False):
     for t, expected in EXPECTED.items():
+        if permitir_datos_ejecucion and t == "Usuario":
+            # El usuario sistema (Id=1) debe existir; puede haber usuarios reales.
+            ok = counts[t] >= expected
+            check(f"Conteo {t} >= {expected} (usuario sistema)", ok,
+                  f"actual={counts[t]}")
+            continue
         ok = counts[t] == expected
         check(f"Conteo {t} == {expected}", ok,
               f"actual={counts[t]}")
+
     expected_empty = [t for t in ALL_TABLES if t not in EXPECTED]
     for t in expected_empty:
+        if permitir_datos_ejecucion:
+            print(f"[INFO] Conteo {t}: {counts[t]} (tabla de ejecución, no verificada)")
+            continue
         ok = counts[t] == 0
         check(f"Conteo {t} == 0 (sin seeds)", ok,
               f"actual={counts[t]}")
@@ -221,10 +236,13 @@ def verify_fk_integrity(env):
 
 
 def main():
+    permitir = "--permitir-datos-ejecucion" in sys.argv or "--allow-dirty" in sys.argv
     env = load_env()
     print(f"=== Verificación Fase 5 — seeds de catálogos (DB {env['POSTGRES_USER']}@{env['POSTGRES_DB']}) ===")
+    if permitir:
+        print("Modo: se permiten datos de ejecución (tablas no sembradas informativas).")
     counts = counts_of(env)
-    verify_counts(counts)
+    verify_counts(counts, permitir)
     verify_system_user(env)
     verify_casilla(env)
     verify_unique(env)
@@ -236,8 +254,12 @@ def main():
         for f in FAILURES:
             print(f"  - {f}")
         sys.exit(1)
-    print(f"RESULTADO: OK — {len(EXPECTED)} tablas sembradas, {len(ALL_TABLES) - len(EXPECTED)} tablas vacías, "
-          f"usuario sistema presente, UNIQUE y FK íntegros.")
+    if permitir:
+        print(f"RESULTADO: OK — {len(EXPECTED)} tablas sembradas verificadas, usuario sistema presente, "
+              f"UNIQUE y FK íntegros; tablas de ejecución informativas.")
+    else:
+        print(f"RESULTADO: OK — {len(EXPECTED)} tablas sembradas, {len(ALL_TABLES) - len(EXPECTED)} tablas vacías, "
+              f"usuario sistema presente, UNIQUE y FK íntegros.")
 
 
 if __name__ == "__main__":
