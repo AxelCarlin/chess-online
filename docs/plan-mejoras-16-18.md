@@ -144,3 +144,49 @@ era la sensibilidad del test.
 - **Tests:** 317 → **318/318** en verde (se retiró 1 test de código muerto y se
   añadieron 2 de contrato HTTP).
 - **Sin cambios de tablas ni columnas.**
+
+## 8. Ronda S - endurecimiento post-evaluación
+
+La evaluación de la Ronda R (8.5/10) señaló tres brechas residuales. La Ronda S
+las cierra sin cambios de esquema y con un commit por tarea.
+
+### 8.1 Decisiones
+
+| # | Decisión | Elección y razón |
+|---|---|---|
+| S1 · Concurrencia | Endurecer el test existente | Se añaden aserciones de *semántica* (estado final y desbloqueo único) y se sube a 8 evaluaciones simultáneas; no se duplica el andamiaje de scopes. |
+| S2 · Control negativo | Script reproducible | `tools/quality/control_negativo_concurrencia.py` revierte el upsert, exige fallo y restaura; además un test blinda el índice único, base del `ON CONFLICT`. |
+| S3 · Contrato | Snapshot de propiedades | Fija el contrato JSON de `LogroDatos` y de `/mias`: un alta/baja de campo rompe el test. |
+| S4 · `VerificarLogroAsync` | No resucitar | Se documenta el criterio de reintroducción (solo con consumidor + endpoint + test) en `fase18` §13. |
+
+### 8.2 Tareas y resultado
+
+| # | Tarea | Resultado |
+|---|---|---|
+| S1 | Test de concurrencia con semántica | `Aplicar_logros_concurrente_conserva_el_estado`: 8 evaluaciones en paralelo; 6 filas, `Progreso == 2` en todas, desbloqueo solo en Id 1 y 3, y una segunda tanda no re-fecha. Estable en 12/12 ejecuciones. |
+| S2 | Control negativo reproducible | El script falla con el read-then-write (`23505`) y pasa restaurado (salida 0). `Indice_unico_de_LogroUsuario_rechaza_duplicados` verifica la defensa en profundidad. |
+| S3 | Snapshot de contrato | Claves de `/api/logros` (7) y de `/mias` (10 top-level + 7 anidadas). Control negativo: reinyectar `EstaActivo` rompe ambos tests (2/2). |
+| S4 | Documentación y cierre | Esta sección y actualización de `fase18`/`plan-fases-16-18`. |
+
+### 8.3 Uso del control negativo
+
+```bash
+python3 tools/quality/control_negativo_concurrencia.py
+```
+
+Salida `0` = el test de concurrencia es sensible (falla con la implementación no
+atómica y pasa con la actual). Si `AplicarLogrosAsync` se refactoriza, el script
+falla pidiendo actualizar su fixture: nunca da un falso verde.
+
+### 8.4 Estado de ejecución
+
+| Tarea | Commit | Verificación |
+|---|---|---|
+| S1 · Concurrencia semántica | `f1f64d5` | 0/12 fallos; 4/4 en el archivo de integración. |
+| S2 · Control negativo reproducible | `0f9c580` | Script sale 0; invariante del índice único verde. |
+| S3 · Snapshot de contrato | `fc21f96` | 2/2 snapshot; control negativo 2/2 fallos al reinyectar `EstaActivo`. |
+| S4 · Documentación | este commit | — |
+
+- **Build:** 0 errores; 2 warnings preexistentes (`PartidaRepository`, ajenos).
+- **Tests:** 318 → **321/321** en verde.
+- **Sin cambios de tablas ni columnas.**

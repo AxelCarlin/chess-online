@@ -256,4 +256,9 @@ llamadores) y el campo siempre-verdadero `EstaActivo`, y cubrió con tests el 40
 y los logros anidados de `/api/estadisticas/mias` (commits `126b825`, `6a7b213`;
 detalle en §7 de `plan-mejoras-16-18.md`).
 
-Sin cambios de esquema. Suite final: **318/318** verde.
+Una **Ronda S** posterior endureció la semántica del test de concurrencia, hizo
+reproducible el control negativo (`tools/quality/control_negativo_concurrencia.py`)
+y fijó el contrato de propiedades de logros/estadísticas con un snapshot
+(commits `f1f64d5`, `0f9c580`, `fc21f96`; §8 de `plan-mejoras-16-18.md`).
+
+Sin cambios de esquema. Suite final: **321/321** verde.

@@ -239,6 +239,12 @@ negativo del test de concurrencia (20/20 fallos con la implementación antigua),
 contrato (se retiran `VerificarLogroAsync` y `EstaActivo`). Commits `126b825`
 (R2) y `6a7b213` (R3); suite final **318/318**.
 
+Después, la **Ronda S** (§8 de `plan-mejoras-16-18.md`) endureció el test de
+concurrencia (semántica + 8 tareas), hizo reproducible el control negativo
+(`tools/quality/control_negativo_concurrencia.py`) e incorporó un snapshot del
+contrato de propiedades de `LogroDatos`/`/mias` (commits `f1f64d5`, `0f9c580`,
+`fc21f96`); suite final **321/321**.
+
 ## Verificación
 
 - Build: **0 errores** (2 warnings preexistentes en `PartidaRepository`, ajenos).
@@ -246,5 +252,5 @@ contrato (se retiran `VerificarLogroAsync` y `EstaActivo`). Commits `126b825`
 - Seeds aplicados a la base viva; SQL normalizado actualizado; índice único
   aplicado. `tools/phase5/verify_seed.py` refleja los nuevos conteos
   (`TipoRacha = 1`, `TipoLogro = 3`, `Logro = 6`).
-- Tras las mejoras post-cierre (§14): build 0 errores y **318/318** tests verdes;
+- Tras las mejoras post-cierre (§14): build 0 errores y **321/321** tests verdes;
   `verify_seed.py --permitir-datos-ejecucion` pasa sobre la base de desarrollo.
