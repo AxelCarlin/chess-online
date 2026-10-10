@@ -157,7 +157,12 @@ onUnmounted(() => {
         </select>
       </div>
 
-      <p v-if="textoFallo" class="form-error" role="alert">{{ textoFallo }}</p>
+      <div v-if="textoFallo" class="form-error" role="alert">
+        <p>{{ textoFallo }}</p>
+        <button type="button" class="btn btn--fantasma" style="margin-top: 8px" @click="store.limpiar()">
+          {{ t('sala.reiniciar') }}
+        </button>
+      </div>
 
       <div class="form-actions">
         <button type="submit" class="btn btn--primario" :disabled="!puedeBuscar">

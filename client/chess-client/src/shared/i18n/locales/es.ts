@@ -121,6 +121,8 @@ export const es = {
   'partida.forzarCierreTitulo': '¿Forzar el cierre de esta partida?',
   'partida.forzarCierreTip': 'Finaliza la partida como tablas. Úsalo solo si la partida está bloqueada.',
   'partida.forzarCierreSi': 'Sí, forzar cierre',
+  'partida.nuevaPartida': 'Nueva partida',
+  'sala.reiniciar': 'Reiniciar búsqueda',
   'partida.cargando': 'Conectando con la partida…',
   'partida.conectado': 'CONECTADO',
   'partida.reconectando': 'RECONECTANDO',

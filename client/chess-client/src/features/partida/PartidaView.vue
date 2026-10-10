@@ -244,6 +244,13 @@ function ejecutarForzarCierre(): void {
             >
               {{ t('partida.forzarCierre') }}
             </button>
+            <RouterLink
+              v-if="store.terminada"
+              class="btn btn--primario"
+              :to="{ name: 'sala' }"
+            >
+              {{ t('partida.nuevaPartida') }}
+            </RouterLink>
           </div>
 
           <div v-if="confirmandoAbandono" class="confirmar" role="alertdialog">

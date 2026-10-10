@@ -121,6 +121,8 @@ export const en: Record<ClaveI18n, string> = {
   'partida.forzarCierreTitulo': 'Force close this game?',
   'partida.forzarCierreTip': 'Ends the game as a draw. Use only if the game is stuck.',
   'partida.forzarCierreSi': 'Yes, force close',
+  'partida.nuevaPartida': 'New game',
+  'sala.reiniciar': 'Reset search',
   'partida.cargando': 'Connecting to the game…',
   'partida.conectado': 'CONNECTED',
   'partida.reconectando': 'RECONNECTING',
