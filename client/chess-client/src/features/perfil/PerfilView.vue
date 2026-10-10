@@ -88,36 +88,51 @@ const logrosDesbloqueados = computed(() =>
       <section aria-label="Identidad" class="g">
 
         <!-- Jugador -->
-        <PerfilCard :label="t('perfil.jugador')">
-          <div class="id">
-            <div class="mg mono">{{ mono }}</div>
-            <div>
-              <b class="mono">{{ sesion.usuario?.nombre?.toUpperCase() }}</b>
-              <div class="m mono">ID #{{ stats.idUsuario }}</div>
-              <div class="sub" style="margin-top:2px">{{ sesion.usuario?.correo }}</div>
+        <div class="c">
+          <PerfilCard :label="t('perfil.jugador')">
+            <div class="id">
+              <div class="mg">{{ mono }}</div>
+              <div class="id-datos">
+                <b class="mono">{{ sesion.usuario?.nombre?.toUpperCase() }}</b>
+                <div class="m mono">ID #{{ stats.idUsuario }}</div>
+                <div class="sub" style="margin-top:2px">{{ sesion.usuario?.correo }}</div>
+              </div>
             </div>
-          </div>
-        </PerfilCard>
+          </PerfilCard>
+        </div>
 
         <!-- ELO -->
-        <PerfilCard :label="t('perfil.elo')">
-          <div class="big mono">{{ stats.puntuacionTotal }}</div>
-          <div class="sub">{{ eloSub || '—' }}</div>
-        </PerfilCard>
+        <div class="c">
+          <PerfilCard :label="t('perfil.elo')">
+            <div class="big mono">{{ stats.puntuacionTotal }}</div>
+            <div class="sub elo-sub">{{ eloSub || '—' }}</div>
+          </PerfilCard>
+        </div>
 
         <!-- Rachas -->
-        <PerfilCard :label="t('perfil.rachas')">
-          <div class="pair">
-            <div>
-              <div class="lbl">{{ t('perfil.rachaActual') }}</div>
-              <div class="val mono">{{ stats.mejorRachaActual }}</div>
+        <div class="c">
+          <PerfilCard :label="t('perfil.rachas')">
+            <div class="pair">
+              <div>
+                <div class="lbl">{{ t('perfil.rachaActual') }}</div>
+                <div class="val mono">{{ stats.mejorRachaActual }}</div>
+              </div>
+              <div>
+                <div class="lbl">{{ t('perfil.mejorRacha') }}</div>
+                <div class="val mono">{{ stats.mejorRachaHistorial }}</div>
+              </div>
             </div>
-            <div>
-              <div class="lbl">{{ t('perfil.mejorRacha') }}</div>
-              <div class="val mono">{{ stats.mejorRachaHistorial }}</div>
+            <!-- Últimos 7 días de actividad (dot = jugó, t = hoy) -->
+            <div
+              class="dots"
+              role="img"
+              :aria-label="`Racha actual: ${stats.mejorRachaActual}`"
+            >
+              <i v-for="n in 6" :key="n" />
+              <i class="t" />
             </div>
-          </div>
-        </PerfilCard>
+          </PerfilCard>
+        </div>
 
       </section>
 
@@ -216,16 +231,43 @@ section {
   margin-bottom: 32px;
 }
 
-/* ── Grid 12 columnas ─────────────────────────────────────── */
+/* ── Layout ───────────────────────────────────────────────── */
+.perfil-main {
+  width: 100%;
+  max-width: 992px;
+  padding: 40px 32px 64px;
+  display: flex;
+  flex-direction: column;
+}
+
+.perfil-h1 {
+  font: 800 clamp(28px, 4vw, 40px) / 1.1 'Doto', monospace;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  margin-bottom: 32px;
+  color: var(--t1);
+}
+
+section {
+  margin-bottom: 32px;
+}
+
+/* ── Grid 12 columnas — minmax(0) evita que desborden ──── */
 .g {
   display: grid;
-  grid-template-columns: repeat(12, 1fr);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 12px;
 }
 
-/* Por defecto las tarjetas ocupan 4 columnas (1/3) */
+/* Cada celda por defecto ocupa 4 de 12 cols (un tercio) */
 .c {
   grid-column: span 4;
+  min-width: 0;          /* permite que el contenido se comprima */
+}
+
+/* La tarjeta llena toda la altura de la celda */
+.c > * {
+  height: 100%;
 }
 
 /* ── Encabezado de sección ────────────────────────────────── */
@@ -255,6 +297,19 @@ section {
   margin-top: 12px;
 }
 
+.id-datos {
+  min-width: 0;   /* permite truncar dentro del flex */
+  overflow: hidden;
+}
+
+.id-datos b,
+.id-datos .m,
+.id-datos .sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .mg {
   width: 56px;
   height: 56px;
@@ -264,6 +319,7 @@ section {
   font: 800 20px 'Doto', monospace;
   flex: none;
   color: var(--t1);
+  letter-spacing: 0.04em;
 }
 
 .id b {
@@ -287,6 +343,13 @@ section {
   color: var(--t1);
 }
 
+/* Una sola línea para no inflar la tarjeta */
+.elo-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ── Rachas ──────────────────────────────────────────────── */
 .pair {
   display: flex;
@@ -299,6 +362,25 @@ section {
   margin-top: 8px;
   color: var(--t1);
 }
+
+/* Puntos de actividad (últimos 7 días) */
+.dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bd2);
+  flex: none;
+}
+
+.dots i.on { background: var(--t1); }
+.dots i.t  { background: transparent; border: 1px solid var(--t1); }
 
 /* ── Resumen: grid métricas ──────────────────────────────── */
 .st {
@@ -333,7 +415,6 @@ section {
     padding: 24px 20px 48px;
   }
 
-  /* En móvil cada tarjeta de identidad ocupa todo el ancho */
   .g > .c {
     grid-column: span 12;
   }
@@ -344,9 +425,8 @@ section {
 }
 
 @media (max-width: 900px) and (min-width: 761px) {
-  /* Tablet: 2 columnas en la fila de identidad */
   .g > .c:first-child {
-    grid-column: span 6;
+    grid-column: span 12;
   }
 
   .g > .c:nth-child(2),
