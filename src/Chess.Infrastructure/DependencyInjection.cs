@@ -39,6 +39,10 @@ public static class DependencyInjection
         services.AddScoped<ITransaccionBaseDatos, TransaccionBaseDatos>();
         services.AddScoped<IRelojPartidaRepository, RelojPartidaRepository>();
 
+        // Fase 16/17: clasificación Elo, estadísticas, rankings e historial.
+        services.AddScoped<IClasificacionRepository, ClasificacionRepository>();
+        services.AddScoped<IEstadisticasRepository, EstadisticasRepository>();
+
         // Hashing real de contraseñas (PBKDF2) para registro/login.
         services.AddScoped<IContrasenaHasher, ContrasenaHasher>();
 

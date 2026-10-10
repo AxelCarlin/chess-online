@@ -4,7 +4,9 @@ using Chess.Api.Endpoints;
 using Chess.Api.Hubs;
 using Chess.Api.Realtime;
 using Chess.Application.Abstractions;
+using Chess.Application.CasosDeUso.Clasificacion;
 using Chess.Application.CasosDeUso.Emparejamiento;
+using Chess.Application.CasosDeUso.Estadisticas;
 using Chess.Application.CasosDeUso.Partidas;
 using Chess.Application.CasosDeUso.Usuarios;
 using Chess.Infrastructure;
@@ -148,6 +150,19 @@ builder.Services.AddScoped<IParticipacionEnPartida, ParticipacionEnPartida>();
 
 // Identidad del usuario autenticado: se deriva del JWT, nunca del body/query.
 builder.Services.AddHttpContextAccessor();
+
+// ---------- Fase 16: clasificación Elo (solo composición en Fase 0) ----------
+// El repositorio se registra en Infrastructure; aquí van los casos de uso.
+builder.Services.AddScoped<ActualizarClasificacionPartida>();
+builder.Services.AddScoped<ObtenerClasificacionUsuario>();
+
+// ---------- Fase 17: estadísticas, rankings e historial ----------
+builder.Services.AddScoped<ObtenerEstadisticasUsuario>();
+builder.Services.AddScoped<ObtenerRankingCategoria>();
+
+// ---------- Fase 18: logros ----------
+builder.Services.AddScoped<DesbloquearLogro>();
+
 builder.Services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
 
 var app = builder.Build();

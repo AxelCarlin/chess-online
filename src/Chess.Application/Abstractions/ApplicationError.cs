@@ -49,6 +49,17 @@ public enum ErrorCode
 
     /// <summary>Petición de movimiento mal formada (origen/destino/promoción no cogniibles).</summary>
     MovimientoMalFormado,
+
+    // ── Clasificación y estadísticas (Fase 16-17) ──────────────────────────
+    /// <summary>El usuario no tiene clasificación registrada en el sistema indicado.</summary>
+    ClasificacionNoEncontrada,
+
+    /// <summary>El usuario no tiene estadísticas registradas.</summary>
+    EstadisticasNoEncontradas,
+
+    // ── Logros (Fase 18) ───────────────────────────────────────────────────
+    /// <summary>El logro ya había sido desbloqueado por el usuario.</summary>
+    LogroDuplicado,
 }
 
 /// <summary>Error de aplicación: código + mensaje legible.</summary>
