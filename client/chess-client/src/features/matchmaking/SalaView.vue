@@ -17,14 +17,22 @@ function nombreRitmo(descripcion: string): string {
   return clave ? t(clave) : descripcion
 }
 
+function normalizarTexto(txt: string): string {
+  if (!txt) return ''
+  const minus = txt.toLowerCase()
+  if (minus === 'en linea') return 'En línea'
+  if (minus === 'estandar') return 'Estándar'
+  return txt
+}
+
 const tipoPartidaActual = computed(() => {
   const tOpt = store.tiposPartida.find((op) => op.id === store.idTipoPartida)
-  return tOpt?.descripcion ?? ''
+  return tOpt ? normalizarTexto(tOpt.descripcion) : ''
 })
 
 const modalidadActual = computed(() => {
   const mOpt = store.modalidadesPartida.find((op) => op.id === store.idModalidadPartida)
-  return mOpt?.descripcion ?? ''
+  return mOpt ? normalizarTexto(mOpt.descripcion) : ''
 })
 
 const resumenSeleccion = computed(() => {
@@ -193,7 +201,7 @@ onUnmounted(() => {
                     name="tp"
                     :value="opcion.id"
                   />
-                  <label :for="`tp-${opcion.id}`">{{ opcion.descripcion }}</label>
+                  <label :for="`tp-${opcion.id}`">{{ normalizarTexto(opcion.descripcion) }}</label>
                 </template>
               </div>
             </fieldset>
@@ -210,7 +218,7 @@ onUnmounted(() => {
                     name="md"
                     :value="opcion.id"
                   />
-                  <label :for="`md-${opcion.id}`">{{ opcion.descripcion }}</label>
+                  <label :for="`md-${opcion.id}`">{{ normalizarTexto(opcion.descripcion) }}</label>
                 </template>
               </div>
             </fieldset>
@@ -299,7 +307,7 @@ onUnmounted(() => {
               id="opp"
               v-model="oponeteNombre"
               autocomplete="off"
-              placeholder="axelguzman"
+              :placeholder="t('sala.placeholderUsuario')"
               @keyup.enter="enviarReto"
             />
           </div>
@@ -326,6 +334,17 @@ onUnmounted(() => {
   max-width: 640px;
   padding: 40px 32px 64px;
   box-sizing: border-box;
+  display: block;
+  height: auto;
+  overflow: visible;
+}
+
+section,
+.card,
+fieldset {
+  flex: none;
+  height: auto;
+  min-height: auto;
 }
 
 h1 {
@@ -535,6 +554,11 @@ fieldset {
   box-sizing: border-box;
 }
 
+.row input::placeholder {
+  color: var(--t3);
+  opacity: 0.5;
+}
+
 .row input:focus-visible {
   outline: 2px solid var(--t1);
   outline-offset: 2px;
@@ -578,7 +602,7 @@ fieldset {
 
 .pb:disabled {
   color: var(--t3);
-  border-color: var(--bd);
+  border-color: var(--bd2);
   cursor: not-allowed;
 }
 
@@ -598,7 +622,7 @@ fieldset {
 .pb.pri:disabled {
   background: transparent;
   color: var(--t3);
-  border-color: var(--bd);
+  border-color: var(--bd2);
 }
 
 .lbl {

@@ -27,7 +27,7 @@ export const es = {
   'sala.etiqueta': 'SALA',
   'sala.titulo': 'sala',
   'sala.descripcion': 'Busca una partida o reta a un jugador.',
-  'sala.buscarPartida': 'Buscar partida',
+  'sala.buscarPartida': 'Partida',
   'sala.tipo': 'Tipo de partida',
   'sala.modalidad': 'Modo',
   'sala.ritmo': 'Control de tiempo',
@@ -43,6 +43,7 @@ export const es = {
   'sala.retar': 'Retar',
   'sala.invitacionEnviada': '[Invitación enviada a {nombre}]',
   'sala.rivalEncontrado': '[Rival encontrado]',
+  'sala.placeholderUsuario': 'nombre de usuario',
 
   'auth.etiqueta': 'CUENTA',
   'auth.titulo': 'entrar',

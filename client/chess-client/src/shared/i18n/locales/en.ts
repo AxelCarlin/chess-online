@@ -27,7 +27,7 @@ export const en: Record<ClaveI18n, string> = {
   'sala.etiqueta': 'LOBBY',
   'sala.titulo': 'lobby',
   'sala.descripcion': 'Find a game or challenge a player.',
-  'sala.buscarPartida': 'Find a game',
+  'sala.buscarPartida': 'Game',
   'sala.tipo': 'Game type',
   'sala.modalidad': 'Mode',
   'sala.ritmo': 'Time control',
@@ -43,6 +43,7 @@ export const en: Record<ClaveI18n, string> = {
   'sala.retar': 'Challenge',
   'sala.invitacionEnviada': '[Invitation sent to {nombre}]',
   'sala.rivalEncontrado': '[Opponent found]',
+  'sala.placeholderUsuario': 'username',
 
   'auth.etiqueta': 'ACCOUNT',
   'auth.titulo': 'sign in',
