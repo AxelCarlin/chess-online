@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sidebar Nutriólogo — antes y después</title>
+<link href="https://fonts.googleapis.com/css2?family=Doto:wght@800&family=Space+Grotesk:wght@300;400&family=Space+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--bd:#262626;--bd2:#4a4a4a;--t1:#fff;--t2:#b0b0b0;--t3:#8c8c8c;--red:#D71921;--fl:cubic-bezier(.22,1,.36,1);
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f5f5f5;--bd:#e0e0e0;--bd2:#9a9a9a;--t1:#000;--t2:#555;--t3:#6b6b6b}}
+:root[data-theme="light"]{--bg:#f5f5f5;--bd:#e0e0e0;--bd2:#9a9a9a;--t1:#000;--t2:#555;--t3:#6b6b6b}
+:root[data-theme="dark"]{--bg:#000;--bd:#262626;--bd2:#4a4a4a;--t1:#fff;--t2:#b0b0b0;--t3:#8c8c8c}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background-color:var(--bg);color:var(--t1);font:300 16px/1.5 'Space Grotesk',system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+.lab{font:400 11px/1.4 'Space Mono',ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--t3);margin:0}
+.wrap{max-width:1000px;margin:0 auto;padding:32px 20px 80px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font:800 clamp(44px,10vw,88px)/.95 Doto,'Space Mono',monospace;margin:40px 0 12px}
+.sub{color:var(--t2);max-width:56ch;margin:0 0 40px}
+.gh{background:none;border:1px solid var(--bd2);color:var(--t2);font:400 10px 'Space Mono',monospace;letter-spacing:.08em;text-transform:uppercase;padding:7px 12px;border-radius:999px;transition:border-color .2s,color .2s}
+.gh[aria-pressed=true]{background:var(--t1);color:var(--bg);border-color:var(--t1)}
+:focus-visible{outline:2px solid var(--t1);outline-offset:2px}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:24px;align-items:start}
+.pn>.lab{margin-bottom:12px;color:var(--t1)}
+.fr{display:grid;grid-template-columns:auto 1fr;height:820px;position:relative;border:1px solid var(--bd2);background:var(--bg)}
+.stub{position:relative;display:grid;place-items:center}
+.stub::before,.stub::after{content:"";position:absolute;left:0;right:0;border-top:1px solid var(--bd)}
+.stub::before{top:var(--hl)}.stub::after{bottom:var(--cl)}
+.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.notes{margin:16px 0 0;padding:0;list-style:none;display:grid;gap:8px;color:var(--t2);font-size:14px}
+.notes li{display:flex;gap:10px}.notes b{font:400 11px 'Space Mono',monospace;color:var(--t1);flex:none;width:18px}
+/* ANTES */
+.a{width:240px;border-right:1px solid var(--bd);display:flex;flex-direction:column;--hl:78px}
+.a .logo{display:flex;align-items:center;gap:8px;padding:42px 0 0 24px;height:78px}
+.a .logo i{width:32px;height:32px;background:var(--t1);color:var(--bg);display:grid;place-items:center;font:400 14px 'Space Mono'}
+.a .logo span{font:400 18px 'Space Mono';color:var(--t2)}
+.a .lab{padding:24px 0 14px 16px}
+.a a{display:flex;align-items:center;gap:10px;height:37px;padding-left:28px;color:var(--t3);font:400 11px 'Space Mono';letter-spacing:.08em;text-transform:uppercase;margin-top:0}
+.a a.on{color:var(--t1);padding-left:28px}.a a.on::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--red);margin-left:-18px;margin-right:6px}
+.a .ft{margin-top:auto;border-top:1px solid var(--bd);margin:auto 16px 0;padding:16px 12px 0}
+.a .ft .lab{padding:0 0 12px}
+.a .out{border:2px solid var(--bd2);color:#444;padding:12px 14px;display:flex;gap:10px;font:400 10px 'Space Mono';letter-spacing:.08em;text-transform:uppercase;margin:0 -12px 8px}
+/* DESPUÉS */
+.d{--hl:76px;--cl:76px;width:240px;border-right:1px solid var(--bd);display:flex;flex-direction:column;overflow:hidden;transition:width .5s var(--fl)}
+.d.rail{width:64px}
+.d .hd{height:76px;flex:none;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--bd)}
+.mono{width:28px;height:28px;flex:none;border:1px solid var(--t1);display:grid;place-items:center;font:800 14px Doto,monospace}
+.wm{font:800 20px Doto,monospace;letter-spacing:.02em;white-space:nowrap}
+.nav{position:relative;padding:8px 12px;display:flex;flex-direction:column;gap:2px}
+.grp{font:400 11px 'Space Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--t3);padding:16px 12px 8px;white-space:nowrap;transition:opacity .2s}
+.nav a{position:relative;z-index:1;display:flex;align-items:center;gap:12px;height:44px;padding:0 13px;border-radius:999px;color:var(--t2);text-decoration:none;font:400 11px 'Space Mono',monospace;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;transition:color .3s var(--fl)}
+.nav a:hover{color:var(--t1)}.nav a[aria-current=page]{color:var(--bg)}
+.nav a:focus-visible{outline-offset:-2px}
+.th{position:absolute;left:12px;right:12px;top:0;height:44px;border-radius:999px;background:var(--t1);transform:translateY(var(--y,0));transition:transform .5s var(--fl)}
+.bd{margin-left:auto;width:6px;height:6px;border-radius:50%;background:var(--red)}
+.hoy{margin:auto 20px 20px;padding-top:16px;border-top:1px solid var(--bd);white-space:nowrap}
+.hoy .n{font:400 22px 'Space Mono';margin:4px 0 10px}.hoy small{font-size:12px;color:var(--t3)}
+.seg{display:flex;gap:3px}.seg i{flex:1;height:10px;background:var(--bd)}.seg i.on{background:var(--t1)}
+.ft2{height:76px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px 0 20px;border-top:1px solid var(--bd)}
+.who{flex:1;min-width:0;line-height:1.2;font:400 12px 'Space Mono';letter-spacing:.06em;overflow:hidden}
+.who .lab{font-size:10px}
+.ib{width:36px;height:36px;border-radius:50%;border:0;background:none;color:var(--t2);display:grid;place-items:center;transition:color .2s,background .3s var(--fl)}
+.ib:hover{color:var(--t1);background:var(--bd)}
+.d.rail .grp,.d.rail .wm,.d.rail .hoy,.d.rail .who,.d.rail .mono2,.d.rail .pf,.d.rail .kc,.d.rail .cnt,.d.rail .ex,.d.rail .sub{display:none}
+.d.rail .lb{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.d.rail .bd{position:absolute;top:9px;right:9px}
+.d.rail .act,.d.rail .nav a{padding:0;justify-content:center}
+.d.rail .ft2{padding:0;justify-content:center}.d.rail .hd{padding:0;justify-content:center}.d.rail .nav a{padding:0 13px}
+.acts{display:grid;gap:6px;padding:12px 12px 0}
+.act{display:flex;align-items:center;gap:12px;height:40px;padding:0 13px;border:1px solid var(--bd2);border-radius:999px;background:none;color:var(--t2);font:400 11px 'Space Mono',monospace;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;transition:border-color .3s var(--fl),color .3s var(--fl)}
+.act:hover{border-color:var(--t1);color:var(--t1)}
+.kc{margin-left:auto;font:400 10px 'Space Mono',monospace;color:var(--t3);border:1px solid var(--bd);border-radius:6px;padding:1px 6px}
+.d .nav{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--bd2) transparent}
+.row{position:relative}
+.ex{position:absolute;right:8px;top:8px;width:28px;height:28px;border:0;border-radius:50%;background:none;color:var(--t3);z-index:2;display:grid;place-items:center;transition:color .3s var(--fl)}
+.ex::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-1px) rotate(45deg);transition:transform .5s var(--fl)}
+.ex[aria-expanded=true]::before{transform:translateY(1px) rotate(-135deg)}
+.row:has(a[aria-current=page]) .ex{color:var(--bg)}
+.sub{display:grid;grid-template-rows:0fr;transition:grid-template-rows .5s var(--fl)}.sub.open{grid-template-rows:1fr}
+.sub>div{overflow:hidden;visibility:hidden;transition:visibility 0s .5s}.sub.open>div{visibility:visible;transition-delay:0s}
+.nav .cv{display:block;position:relative;height:34px;line-height:34px;padding:0 13px 0 43px;border-radius:8px;font:300 14px 'Space Grotesk',sans-serif;letter-spacing:0;text-transform:none;color:var(--t3);overflow:hidden;text-overflow:ellipsis}
+.nav .cv:hover,.nav .cv[aria-current]{color:var(--t1)}
+.nav .cv[aria-current]::before{content:"";position:absolute;left:31px;top:15px;width:4px;height:4px;background:var(--t1)}
+.cnt{margin-left:auto;font:400 10px 'Space Mono',monospace;border:1px solid var(--bd2);border-radius:999px;padding:0 7px;line-height:16px}
+.nav a[aria-current=page] .cnt{border-color:var(--bg)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.d .hoy{margin:0 20px 16px;flex:none}
+.mac{display:grid;gap:6px;margin-top:14px}
+.mac div{display:grid;grid-template-columns:12px 1fr 38px;gap:8px;align-items:center;font:400 10px 'Space Mono',monospace;color:var(--t3)}
+.mac .tr{display:block;height:2px;background:var(--bd)}.mac .tr i{display:block;height:100%;width:0;background:var(--t1);transition:width 1s steps(20)}
+.mac div>:last-child{text-align:right;color:var(--t2)}
+.rch{display:flex;align-items:center;gap:6px;margin-top:14px}.rch .lab{margin-right:auto}
+.rch i{width:8px;height:8px;border-radius:50%;background:var(--bd2)}.rch i.on{background:var(--t1)}.rch i.td{background:none;border:1px solid var(--t1)}
+.tip{position:fixed;z-index:30;pointer-events:none;border:1px solid var(--t1);background:var(--bg);padding:4px 10px;font:400 11px 'Space Mono',monospace;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;opacity:0;transform:translateX(-4px);transition:opacity .2s,transform .3s var(--fl)}
+.tip.on{opacity:1;transform:none}
+.pal{position:absolute;inset:0;z-index:10;display:flex;justify-content:center;align-items:flex-start;padding-top:90px;background:color-mix(in srgb,var(--bg) 88%,transparent)}
+.pal[hidden]{display:none}
+.pbox{width:min(420px,calc(100% - 32px));border:1px solid var(--t1);background:var(--bg);animation:pin .3s var(--fl)}
+@keyframes pin{from{opacity:0;transform:translateY(-8px)}}
+.pbox input{width:100%;background:none;border:0;border-bottom:1px solid var(--bd2);padding:16px;font:300 16px 'Space Grotesk',sans-serif;color:var(--t1);outline:0}
+[role=option]{display:flex;align-items:center;height:44px;padding:0 16px;font:400 11px 'Space Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--t2);cursor:pointer}
+[role=option][aria-selected=true]{background:var(--t1);color:var(--bg)}
+.ph{position:relative;width:340px;max-width:100%;height:520px;border:1px solid var(--bd2);overflow:hidden;display:flex;flex-direction:column}
+.pbar{height:56px;flex:none;display:flex;align-items:center;gap:12px;padding:0 10px;border-bottom:1px solid var(--bd)}
+.pbody{flex:1;display:grid;place-items:center}
+.scr{position:absolute;inset:0;background:color-mix(in srgb,var(--bg) 75%,transparent);opacity:0;pointer-events:none;transition:opacity .4s var(--fl)}
+.ph.open .scr{opacity:1;pointer-events:auto}
+.dr{position:absolute;left:0;top:0;bottom:0;width:272px;background:var(--bg);border-right:1px solid var(--bd2);transform:translateX(-100%);transition:transform .5s var(--fl);display:flex;flex-direction:column}
+.ph.open .dr{transform:none}
+.dr .nav{flex:1;overflow:auto}.dr .nav a[aria-current=page]{background:var(--t1);color:var(--bg)}
+.dr .bd{margin-left:auto}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.001s!important;animation-duration:.001s!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></symbol>
+<symbol id="goal" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="rule" viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21zM8 8l2 2M11 5l2 2M5 11l2 2"/></symbol>
+<symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></symbol>
+<symbol id="bars" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3"/></symbol>
+<symbol id="out" viewBox="0 0 24 24"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></symbol>
+<symbol id="find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></symbol>
+<symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+</defs></svg>
+<main class="wrap">
+<div class="top"><span class="lab">Nutriólogo / Sidebar</span><button class="gh" id="mode">Cambiar modo</button></div>
+<h1>Antes<br>y después.</h1>
+<p class="sub">Izquierda: tu sidebar actual, con sus problemas. Derecha: la propuesta, que puedes usar. Las líneas del fondo marcan el encabezado y el compositor del chat, para ver si se alinean.</p>
+<div class="pair">
+<div class="pn"><p class="lab">Antes</p>
+<div class="fr" style="--cl:110px"><aside class="a" aria-label="Sidebar actual (maqueta)"><div class="logo"><i>N</i><span>nutriólogo</span></div><p class="lab">Navegación</p>
+<a><svg class="ic"><use href="#home"/></svg>Inicio</a><a class="on"><svg class="ic"><use href="#chat"/></svg>Chat</a><a><svg class="ic"><use href="#plus"/></svg>Registrar</a><a><svg class="ic"><use href="#goal"/></svg>Objetivo</a><a><svg class="ic"><use href="#rule"/></svg>Mediciones</a><a><svg class="ic"><use href="#user"/></svg>Perfil</a><a><svg class="ic"><use href="#bars"/></svg>Balance</a>
+<div class="ft"><p class="lab">AxelCarlin</p><div class="out"><svg class="ic"><use href="#out"/></svg>Salir</div></div></aside><div class="stub"><span class="lab">[Área del chat]</span></div></div>
+<ul class="notes"><li><b>01</b>El ítem activo desplaza icono y texto.</li><li><b>02</b>Rojo usado como "estás aquí".</li><li><b>03</b>Salir: borde grueso y texto casi invisible.</li><li><b>04</b>Cuatro márgenes izquierdos distintos.</li><li><b>05</b>Líneas que no continúan con el chat (78 / 110).</li></ul></div>
+
+<div class="pn"><p class="lab">Después</p>
+<div class="fr"><aside class="d" id="sd"><div class="hd"><span class="mono">N</span><span class="wm">nutriólogo</span></div>
+<div class="acts"><button class="act" id="newc" data-tip="Nueva conversación"><svg class="ic"><use href="#plus"/></svg><span class="lb">Nueva conversación</span><kbd class="kc">N</kbd></button><button class="act" id="srch" data-tip="Buscar"><svg class="ic"><use href="#find"/></svg><span class="lb">Buscar</span><kbd class="kc">⌘K</kbd></button></div>
+<nav class="nav" id="nv" aria-label="Principal"><i class="th" id="th"></i>
+<p class="grp">Hoy</p>
+<a href="#inicio" data-tip="Inicio"><svg class="ic"><use href="#home"/></svg><span class="lb">Inicio</span></a>
+<div class="row"><a href="#chat" data-tip="Chat" aria-current="page"><svg class="ic"><use href="#chat"/></svg><span class="lb">Chat</span></a><button class="ex" id="hx" aria-expanded="false" aria-controls="hist" aria-label="Mostrar conversaciones recientes"></button></div>
+<div class="sub" id="hist"><div><a class="cv" href="#c1">Resumen del día</a><a class="cv" href="#c2">¿Qué ceno hoy?</a><a class="cv" href="#c3">Ajuste de objetivo</a></div></div>
+<a href="#registrar" data-tip="Registrar"><svg class="ic"><use href="#plus"/></svg><span class="lb">Registrar</span><span class="cnt">3<span class="sr"> comidas hoy</span></span></a>
+<p class="grp">Seguimiento</p>
+<a href="#objetivo" data-tip="Objetivo · pendiente"><svg class="ic"><use href="#goal"/></svg><span class="lb">Objetivo</span><i class="bd" role="img" aria-label="Pendiente"></i></a>
+<a href="#mediciones" data-tip="Mediciones"><svg class="ic"><use href="#rule"/></svg><span class="lb">Mediciones</span></a>
+<a href="#balance" data-tip="Balance"><svg class="ic"><use href="#bars"/></svg><span class="lb">Balance</span></a></nav>
+<div class="hoy"><p class="lab">Hoy · kcal</p><div class="n">1,240<small> / 1,400</small></div><div class="seg" id="sg" role="img" aria-label="1240 de 1400 kilocalorías"></div>
+<div class="mac" id="mc" role="group" aria-label="Macronutrientes"></div><div class="rch" id="rc" role="img" aria-label="Racha de 6 días"></div></div>
+<div class="ft2"><span class="mono mono2" style="font-size:11px">AX</span><div class="who">AXELCARLIN<div class="lab">Local</div></div><button class="ib pf" aria-label="Perfil" data-tip="Perfil"><svg class="ic"><use href="#user"/></svg></button><button class="ib" aria-label="Salir" data-tip="Salir"><svg class="ic"><use href="#out"/></svg></button></div></aside><div class="stub"><span class="lab">[Área del chat]</span></div>
+<div class="pal" id="pal" hidden role="dialog" aria-modal="true" aria-label="Paleta de comandos"><div class="pbox"><input id="pq" role="combobox" aria-expanded="true" aria-controls="pl" aria-autocomplete="list" placeholder="Escribe un comando" autocomplete="off" aria-label="Comando"><div id="pl" role="listbox" aria-label="Resultados"></div><p class="lab" style="padding:10px 16px;border-top:1px solid var(--bd)">↑↓ navegar · Enter ejecutar · Esc cerrar</p></div></div></div>
+<div style="display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap"><button class="gh" id="rail" aria-pressed="false">Modo riel</button><span class="lab">Prueba ⌘K / Ctrl+K · flechas ↑↓ · tecla N · datos de ejemplo</span></div>
+<ul class="notes"><li><b>01</b>Píldora que desliza; nada más se mueve.</li><li><b>02</b>Historial desplegable bajo Chat, con nueva conversación.</li><li><b>03</b>Paleta de comandos con teclado completo.</li><li><b>04</b>Contador en Registrar; rojo solo en lo pendiente.</li><li><b>05</b>HOY: kcal, macros y racha de la semana.</li><li><b>06</b>Riel con tooltips y el pendiente visible como insignia.</li><li><b>07</b>Encabezado y pie a 76px, alineados con el chat.</li></ul></div>
+</div>
+<p class="lab" style="margin:64px 0 12px;color:var(--t1)">Móvil · cajón</p>
+<div class="ph" id="ph"><div class="pbar"><button class="ib" id="mb" aria-label="Abrir menú" aria-expanded="false" aria-controls="dr"><svg class="ic"><use href="#menu"/></svg></button><span class="lab" id="phl" style="color:var(--t1)">[Chat]</span></div><div class="pbody"><span class="lab">[Área del chat]</span></div><div class="scr" id="scr"></div>
+<aside class="dr" id="dr" aria-label="Menú"><div class="hd"><span class="mono">N</span><span class="wm">nutriólogo</span></div><nav class="nav" id="dn" aria-label="Menú móvil"></nav></aside></div>
+<div class="tip" id="tip" role="tooltip"></div>
+</main>
+<script>
+const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)];
+const R=document.documentElement;
+$('#mode').onclick=()=>{R.dataset.theme=getComputedStyle(R).getPropertyValue('--bg').trim()==='#000'?'light':'dark'};
+const nv=$('#nv'),th=$('#th'),sd=$('#sd'),chat=$('#nv a[href="#chat"]'),sub=$('#hist'),hx=$('#hx'),tip=$('#tip');
+const mains=()=>$$('#nv a:not(.cv)');let cur=chat;
+const place=()=>{const r=cur.getBoundingClientRect(),n=nv.getBoundingClientRect();th.style.setProperty('--y',(r.top-n.top+nv.scrollTop)+'px');th.style.height=(r.height||44)+'px'};
+th.style.transition='none';place();requestAnimationFrame(()=>requestAnimationFrame(()=>th.style.transition=''));
+const clr=()=>$$('.cv').forEach(x=>x.removeAttribute('aria-current'));
+const go=a=>{mains().forEach(x=>x.removeAttribute('aria-current'));clr();a.setAttribute('aria-current','page');cur=a;place()};
+const conv=c=>{go(chat);c.setAttribute('aria-current','true')};
+nv.addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();if(a.classList.contains('cv'))conv(a);else{clr();go(a)}});
+hx.onclick=()=>{const o=sub.classList.toggle('open');hx.setAttribute('aria-expanded',o);hx.setAttribute('aria-label',o?'Ocultar conversaciones':'Mostrar conversaciones recientes')};
+sub.addEventListener('transitionend',place);sd.addEventListener('transitionend',e=>{if(e.target===sd)place()});
+let nc=3;const newChat=()=>{const a=document.createElement('a');a.href='#c'+(++nc);a.className='cv';a.textContent='Conversación '+nc;$('div',sub).prepend(a);sub.classList.add('open');hx.setAttribute('aria-expanded','true');conv(a)};
+$('#newc').onclick=newChat;
+nv.addEventListener('keydown',e=>{if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;const f=$$('#nv a').filter(x=>!x.closest('.sub:not(.open)')),i=f.indexOf(document.activeElement);if(i<0)return;e.preventDefault();f[(i+(e.key==='ArrowDown'?1:-1)+f.length)%f.length].focus()});
+$('#rail').onclick=e=>{const on=sd.classList.toggle('rail');e.currentTarget.setAttribute('aria-pressed',on);hideTip()};
+/* tooltips en riel */
+function hideTip(){tip.classList.remove('on')}
+const showTip=e=>{if(!sd.classList.contains('rail'))return;const t=e.currentTarget,r=t.getBoundingClientRect();tip.textContent=t.dataset.tip||t.getAttribute('aria-label');tip.style.left=r.right+10+'px';tip.style.top=r.top+r.height/2-14+'px';tip.classList.add('on')};
+$$('#sd [data-tip]').forEach(el=>{['pointerenter','focus'].forEach(v=>el.addEventListener(v,showTip));['pointerleave','blur'].forEach(v=>el.addEventListener(v,hideTip))});
+/* instrumento HOY */
+const sg=$('#sg');sg.innerHTML='<i></i>'.repeat(20);$$('i',sg).forEach((s,i)=>{if(i<18)setTimeout(()=>s.classList.add('on'),i*45)});
+$('#mc').innerHTML=[['P',62,110,'Proteína'],['C',140,180,'Carbohidratos'],['G',38,55,'Grasa']].map(m=>`<div><span title="${m[3]}">${m[0]}</span><span class="tr"><i data-w="${Math.round(m[1]/m[2]*100)}"></i></span><span>${m[1]}g</span></div>`).join('');
+setTimeout(()=>$$('#mc i').forEach(i=>i.style.width=i.dataset.w+'%'),200);
+$('#rc').innerHTML='<span class="lab">Racha 6</span>'+[1,1,1,1,1,1,2].map(v=>`<i class="${v===1?'on':v===2?'td':''}"></i>`).join('');
+/* paleta de comandos */
+const pal=$('#pal'),pq=$('#pq'),pl=$('#pl');let sel=0,list=[];
+const CM=[['Ir a Inicio','#inicio'],['Ir a Chat','#chat'],['Registrar comida','#registrar'],['Ir a Objetivo','#objetivo'],['Ir a Mediciones','#mediciones'],['Ir a Balance','#balance'],['Nueva conversación',newChat],['Alternar modo riel',()=>$('#rail').click()],['Cambiar modo claro u oscuro',()=>$('#mode').click()]];
+const draw=()=>{const q=pq.value.trim().toLowerCase();list=CM.filter(c=>c[0].toLowerCase().includes(q));sel=Math.min(sel,Math.max(0,list.length-1));pl.innerHTML=list.length?list.map((c,i)=>`<div role="option" id="o${i}" aria-selected="${i===sel}" data-i="${i}">${c[0]}</div>`).join(''):'<div class="lab" style="padding:16px">[Sin resultados]</div>';pq.setAttribute('aria-activedescendant',list.length?'o'+sel:'')};
+const openP=()=>{pal.hidden=false;pq.value='';sel=0;draw();pq.focus()},closeP=()=>{pal.hidden=true;$('#srch').focus()};
+const run=i=>{const c=list[i];if(!c)return;closeP();typeof c[1]==='function'?c[1]():go($(`#nv a[href="${c[1]}"]`))};
+$('#srch').onclick=openP;pq.oninput=()=>{sel=0;draw()};
+pq.onkeydown=e=>{const n=list.length;if(e.key==='ArrowDown'&&n){sel=(sel+1)%n;draw();e.preventDefault()}else if(e.key==='ArrowUp'&&n){sel=(sel-1+n)%n;draw();e.preventDefault()}else if(e.key==='Enter')run(sel);else if(e.key==='Escape')closeP();else if(e.key==='Tab')e.preventDefault()};
+pl.onclick=e=>{const o=e.target.closest('[role=option]');if(o)run(+o.dataset.i)};pal.onclick=e=>{if(e.target===pal)closeP()};
+/* cajón móvil */
+const ph=$('#ph'),mb=$('#mb'),dr=$('#dr'),dn=$('#dn');
+mains().forEach(a=>{const c=a.cloneNode(true);c.removeAttribute('data-tip');dn.append(c)});dr.setAttribute('inert','');
+const openDr=()=>{ph.classList.add('open');dr.removeAttribute('inert');mb.setAttribute('aria-expanded','true');$('a',dr).focus()};
+const closeDr=()=>{ph.classList.remove('open');dr.setAttribute('inert','');mb.setAttribute('aria-expanded','false');mb.focus()};
+mb.onclick=()=>ph.classList.contains('open')?closeDr():openDr();$('#scr').onclick=closeDr;
+dn.addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();$$('a',dn).forEach(x=>x.removeAttribute('aria-current'));a.setAttribute('aria-current','page');$('#phl').textContent='['+$('.lb',a).textContent+']';closeDr()});
+dr.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const f=$$('a',dr),F=f[0],L=f[f.length-1];if(e.shiftKey&&document.activeElement===F){e.preventDefault();L.focus()}else if(!e.shiftKey&&document.activeElement===L){e.preventDefault();F.focus()}});
+addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();pal.hidden?openP():closeP()}else if(e.key==='Escape'&&ph.classList.contains('open'))closeDr();else if(e.key==='n'&&!e.metaKey&&!e.ctrlKey&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName))newChat()});
+</script>
+</body>
+</html>
