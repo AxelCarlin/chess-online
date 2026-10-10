@@ -11,6 +11,13 @@ public interface IUsuarioRepository
 
     Task<UsuarioDatos?> BuscarPorIdAsync(int idUsuario, CancellationToken ct = default);
 
+    /// <summary>
+    /// Indica si la cuenta existe y está operativa (no borrada ni inactiva). La
+    /// usan la revalidación de cada petición autenticada y el propio login para no
+    /// aceptar tokens/credenciales de cuentas dadas de baja.
+    /// </summary>
+    Task<bool> EstaActivoAsync(int idUsuario, CancellationToken ct = default);
+
     /// <summary>Crea el usuario y devuelve el Id asignado.</summary>
     Task<int> AgregarAsync(UsuarioDatos usuario, CancellationToken ct = default);
 }

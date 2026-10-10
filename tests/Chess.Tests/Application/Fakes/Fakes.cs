@@ -38,6 +38,10 @@ public sealed class FakeUsuarioRepository : IUsuarioRepository
     public Task<UsuarioDatos?> BuscarPorIdAsync(int idUsuario, CancellationToken ct = default) =>
         Task.FromResult(Usuarios.FirstOrDefault(u => u.Id == idUsuario));
 
+    public Task<bool> EstaActivoAsync(int idUsuario, CancellationToken ct = default) =>
+        Task.FromResult(Usuarios.Any(u =>
+            u.Id == idUsuario && u.IdEstadoUsuario == ParametrosAplicacion.IdEstadoUsuarioActivo));
+
     public Task<int> AgregarAsync(UsuarioDatos usuario, CancellationToken ct = default)
     {
         var id = usuario.Id == 0 ? _siguienteId++ : usuario.Id;

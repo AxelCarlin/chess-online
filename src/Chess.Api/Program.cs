@@ -4,6 +4,7 @@ using Chess.Api.Endpoints;
 using Chess.Api.Hubs;
 using Chess.Api.Realtime;
 using Chess.Application.Abstractions;
+using Chess.Application.Abstractions.Persistence;
 using Chess.Application.CasosDeUso.Clasificacion;
 using Chess.Application.CasosDeUso.Emparejamiento;
 using Chess.Application.CasosDeUso.Estadisticas;
@@ -113,6 +114,27 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 }
 
                 return Task.CompletedTask;
+            },
+
+            // Ronda T: revalida el estado de la cuenta en cada petición
+            // autenticada. Un usuario borrado o inactivo deja de valer aunque su
+            // token siga vigente (el JWT es autocontenido): 401 inmediato.
+            // Cubre también el handshake de SignalR, que usa el mismo esquema.
+            OnTokenValidated = async contexto =>
+            {
+                var idUsuario = contexto.Principal?.ObtenerIdUsuario();
+                if (idUsuario is null)
+                {
+                    contexto.Fail("El token no identifica a un usuario.");
+                    return;
+                }
+
+                var usuarios = contexto.HttpContext.RequestServices
+                    .GetRequiredService<IUsuarioRepository>();
+                if (!await usuarios.EstaActivoAsync(idUsuario.Value, contexto.HttpContext.RequestAborted))
+                {
+                    contexto.Fail("La cuenta no está activa.");
+                }
             },
         };
     });

@@ -183,7 +183,7 @@ public sealed class LogrosEstadisticasEndpointsTests : IClassFixture<ApiPruebaFa
     }
 
     [Fact]
-    public async Task Estadisticas_mias_de_usuario_eliminado_devuelve_404()
+    public async Task Estadisticas_mias_de_usuario_eliminado_devuelve_401()
     {
         var correo = CorreoUnico();
         using var cliente = _fabrica.CreateClient();
@@ -191,15 +191,14 @@ public sealed class LogrosEstadisticasEndpointsTests : IClassFixture<ApiPruebaFa
         {
             var (token, _) = await RegistrarYAutenticarAsync(cliente, correo);
 
-            // El token sigue vigente (los claims ya se emitieron), pero el usuario
-            // ya no existe en la base: no hay proyección que devolver.
+            // El token sigue vigente, pero la cuenta ya no existe: la
+            // revalidación por petición (Ronda T) lo rechaza antes de llegar al
+            // caso de uso.
             await LimpiarUsuariosAsync(correo);
 
             var respuesta = await PeticionConToken(cliente, "/api/estadisticas/mias", token);
 
-            Assert.Equal(HttpStatusCode.NotFound, respuesta.StatusCode);
-            var cuerpo = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.False(string.IsNullOrWhiteSpace(cuerpo.GetProperty("error").GetString()));
+            Assert.Equal(HttpStatusCode.Unauthorized, respuesta.StatusCode);
         }
         finally
         {

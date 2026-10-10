@@ -1,4 +1,5 @@
 using Chess.Application.Abstractions.Persistence;
+using Chess.Application.Catalogos;
 using Chess.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -36,6 +37,17 @@ public sealed class UsuarioRepository : IUsuarioRepository
 
         return entidad is null ? null : AUsuarioDatos(entidad);
     }
+
+    public Task<bool> EstaActivoAsync(int idUsuario, CancellationToken ct = default) =>
+        // Un único lookup por clave primaria: la cuenta debe existir (no borrada
+        // físicamente), no estar soft-deleted y estar en el estado "Activo".
+        _db.Usuarios
+            .AsNoTracking()
+            .AnyAsync(
+                u => u.Id == idUsuario
+                    && u.Estatus == 1
+                    && u.IdEstadoUsuario == ParametrosAplicacion.IdEstadoUsuarioActivo,
+                ct);
 
     public async Task<int> AgregarAsync(UsuarioDatos usuario, CancellationToken ct = default)
     {
