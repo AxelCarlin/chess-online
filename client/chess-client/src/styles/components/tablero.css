@@ -66,8 +66,9 @@
 
 .board {
   position: relative;
-  width: var(--bs);
-  height: var(--bs);
+  width: var(--bs, min(100%, 560px));
+  height: var(--bs, min(100%, 560px));
+  aspect-ratio: 1;
   border: 1px solid var(--bd);
 }
 
