@@ -93,7 +93,7 @@ const logrosDesbloqueados = computed(() =>
             <div class="id">
               <div class="mg">{{ mono }}</div>
               <div class="id-datos">
-                <b class="mono">{{ sesion.usuario?.nombre?.toUpperCase() }}</b>
+                <b class="mono">{{ sesion.usuario?.nombre }}</b>
                 <div class="m mono">ID #{{ stats.idUsuario }}</div>
                 <div class="sub" style="margin-top:2px">{{ sesion.usuario?.correo }}</div>
               </div>

@@ -3,6 +3,8 @@ import { computed, ref } from 'vue'
 import { CLAVE_TOKEN } from '@/shared/bff/http'
 import * as auth from '@/shared/bff/auth'
 import type { Usuario } from '@/shared/bff/auth'
+import { useMatchmakingStore } from './matchmaking'
+import { usePartidaStore } from '@/features/partida/store'
 
 const CLAVE_USUARIO = 'chess.usuario'
 
@@ -46,6 +48,12 @@ export const useSesionStore = defineStore('sesion', () => {
   function cerrarLocal(): void {
     fijarToken(null)
     fijarUsuario(null)
+    try {
+      useMatchmakingStore().limpiar()
+      usePartidaStore().reiniciar()
+    } catch {
+      // Ignorar si los stores aún no se inicializaron
+    }
   }
 
   // El transporte avisa de un 401 en una petición CON token: la sesión dejó de

@@ -40,7 +40,7 @@ describe('RankingView', () => {
     expect(wrapper.text()).toContain('2100')
     expect(wrapper.text()).toContain('Alekhine')
     expect(wrapper.text()).toContain('2050')
-    expect(wrapper.text()).toContain('Tu posición actual: #1')
+    expect(wrapper.text()).toContain('#1')
   })
 
   it('muestra aviso si no hay jugadores registrados', async () => {

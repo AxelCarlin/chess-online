@@ -14,11 +14,16 @@ namespace Chess.Application.CasosDeUso.Emparejamiento;
 public sealed class ConsultarMiEmparejamiento
 {
     private readonly IEmparejamientoRepository _emparejamiento;
+    private readonly IPartidaRepository _partidas;
     private readonly ICurrentUser _usuarioActual;
 
-    public ConsultarMiEmparejamiento(IEmparejamientoRepository emparejamiento, ICurrentUser usuarioActual)
+    public ConsultarMiEmparejamiento(
+        IEmparejamientoRepository emparejamiento,
+        IPartidaRepository partidas,
+        ICurrentUser usuarioActual)
     {
         _emparejamiento = emparejamiento;
+        _partidas = partidas;
         _usuarioActual = usuarioActual;
     }
 
@@ -46,6 +51,19 @@ public sealed class ConsultarMiEmparejamiento
             var emparejamiento = await _emparejamiento
                 .BuscarEmparejamientoPorSolicitudAsync(solicitud.Id, ct).ConfigureAwait(false);
             idPartida = emparejamiento?.IdPartida;
+
+            if (idPartida.HasValue)
+            {
+                var partida = await _partidas.ObtenerPorIdAsync(idPartida.Value, ct).ConfigureAwait(false);
+                if (partida != null && partida.Estado == EstadoPartida.Finalizada)
+                {
+                    // La partida correspondiente a este emparejamiento ya finalizó,
+                    // por lo que no hay solicitud activa.
+                    return Result.Failure<SolicitudEmparejamientoEstadoDto>(new(
+                        ErrorCode.EmparejamientoNoEncontrado,
+                        "Actualmente no tienes una solicitud de emparejamiento activa."));
+                }
+            }
         }
 
         return Result.Success(new SolicitudEmparejamientoEstadoDto(

@@ -131,6 +131,13 @@ export const useMatchmakingStore = defineStore('matchmaking', () => {
     }
   }
 
+  function limpiar(): void {
+    solicitud.value = null
+    emparejamiento.value = null
+    enviando.value = false
+    fallo.value = null
+  }
+
   function aFallo(error: unknown): FalloMatchmaking {
     return error instanceof ErrorBff
       ? { tipo: 'servidor', mensaje: error.message }
@@ -157,5 +164,6 @@ export const useMatchmakingStore = defineStore('matchmaking', () => {
     refrescar,
     solicitar,
     cancelar,
+    limpiar,
   }
 })

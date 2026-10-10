@@ -45,7 +45,7 @@ describe('App.vue', () => {
     expect(wrapper.find('.sb').exists()).toBe(true)
 
     // Botón de menú para móvil
-    const botonMenu = wrapper.find('.app-topbar .btn-icon')
+    const botonMenu = wrapper.find('.top .btn-icon')
     expect(botonMenu.exists()).toBe(true)
     expect(botonMenu.attributes('aria-expanded')).toBe('false')
 

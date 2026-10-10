@@ -480,6 +480,7 @@ export const usePartidaStore = defineStore('partida', () => {
     // acciones
     conectar,
     desconectar,
+    reiniciar,
     tick,
     girar,
     seleccionar,

@@ -103,7 +103,7 @@ onMounted(async () => {
   }
 })
 
-watch(() => ruta.fullPath, async () => {
+watch(() => ruta?.fullPath, async () => {
   await nextTick()
   moverPildora()
   emit('close')
@@ -157,7 +157,7 @@ async function salir() {
           :key="item.to"
           :to="item.to"
           class="sb__a"
-          :aria-current="ruta.path === item.to || (item.to !== '/' && ruta.path.startsWith(item.to)) ? 'page' : undefined"
+          :aria-current="ruta?.path === item.to || (item.to !== '/' && Boolean(ruta?.path?.startsWith(item.to))) ? 'page' : undefined"
         >
           <component :is="item.icono" :size="18" :stroke-width="1.5" />
           <span class="sb__lb">{{ t(item.clave) }}</span>
