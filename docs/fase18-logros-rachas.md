@@ -215,8 +215,10 @@ Se actualizó `PruebasDatos.LimpiarAsync` para borrar `RachaUsuario` y
   logros nuevos requiere sembrar `TipoLogro`/`Logro` (cambio aditivo).
 - `ObtenerLogrosAsync` (y `GET /api/logros`) expone `Id`, `Meta`, `Progreso` y
   `Desbloqueado` desde la mejora post-cierre M2.
-- `VerificarLogroAsync` resuelve por `IdLogro` (mejora M1) y sigue sin un
-  endpoint propio: se usa como predicado interno.
+- `VerificarLogroAsync` se eliminó en la Ronda R (no tenía llamadores): el
+  estado de desbloqueo se consulta con `ObtenerLogrosAsync`/`LogroDatos`.
+- `LogroDatos` ya no expone `EstaActivo` (siempre `true`): el desbloqueo se lee
+  con `Desbloqueado` y `FechaDesbloqueo`.
 
 ## 14. Mejoras post-cierre (plan-mejoras-16-18)
 
@@ -229,6 +231,12 @@ Tras el cierre se ejecutó un plan de mejora
 | M2 · Contrato y cobertura | `LogroDatos` con `Id`/`Meta`/`Progreso`/`Desbloqueado`; 7 tests de API (`/api/logros`, `/api/estadisticas/mias`, `/ranking/{tipo}`: 401 + forma) y 7 tests de casos de uso/repositorio. | `7992477` |
 | M3 · Herramienta de seeds | `verify_seed.py` con `--permitir-datos-ejecucion`. | `8dd955d` |
 
+Después se ejecutó la **Ronda R** (§7 de `plan-mejoras-16-18.md`): control
+negativo del test de concurrencia (20/20 fallos con la implementación antigua),
+2 tests HTTP de `/api/estadisticas/mias` (404 y logros anidados) y limpieza de
+contrato (se retiran `VerificarLogroAsync` y `EstaActivo`). Commits `126b825`
+(R2) y `6a7b213` (R3); suite final **318/318**.
+
 ## Verificación
 
 - Build: **0 errores** (2 warnings preexistentes en `PartidaRepository`, ajenos).
@@ -236,5 +244,5 @@ Tras el cierre se ejecutó un plan de mejora
 - Seeds aplicados a la base viva; SQL normalizado actualizado; índice único
   aplicado. `tools/phase5/verify_seed.py` refleja los nuevos conteos
   (`TipoRacha = 1`, `TipoLogro = 3`, `Logro = 6`).
-- Tras las mejoras post-cierre (§14): build 0 errores y **317/317** tests verdes;
+- Tras las mejoras post-cierre (§14): build 0 errores y **318/318** tests verdes;
   `verify_seed.py --permitir-datos-ejecucion` pasa sobre la base de desarrollo.

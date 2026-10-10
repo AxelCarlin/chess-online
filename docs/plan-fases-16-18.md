@@ -241,9 +241,9 @@ flowchart TD
 
 Tras el cierre se ejecutó un plan de mejora independiente
 (`docs/plan-mejoras-16-18.md`) para las brechas detectadas en la evaluación:
-upsert idempotente/concurrente de logros, `VerificarLogroAsync` por `IdLogro`,
-contrato de logros con `Meta`/`Progreso`/`Desbloqueado`, cobertura HTTP y de
-casos de uso, y `verify_seed.py` con modo para bases con datos de ejecución.
+upsert idempotente/concurrente de logros, contrato de logros con
+`Meta`/`Progreso`/`Desbloqueado`, cobertura HTTP y de casos de uso, y
+`verify_seed.py` con modo para bases con datos de ejecución.
 
 | Mejora | Commit |
 |---|---|
@@ -251,4 +251,9 @@ casos de uso, y `verify_seed.py` con modo para bases con datos de ejecución.
 | M2 · Contrato de logros y cobertura | `7992477` |
 | M3 · `verify_seed.py` con datos de ejecución | `8dd955d` |
 
-Sin cambios de esquema. Suite final: **317/317** verde.
+Una **Ronda R** de cierre retiró el código muerto (`VerificarLogroAsync`, sin
+llamadores) y el campo siempre-verdadero `EstaActivo`, y cubrió con tests el 404
+y los logros anidados de `/api/estadisticas/mias` (commits `126b825`, `6a7b213`;
+detalle en §7 de `plan-mejoras-16-18.md`).
+
+Sin cambios de esquema. Suite final: **318/318** verde.

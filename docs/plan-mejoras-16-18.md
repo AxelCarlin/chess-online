@@ -106,4 +106,41 @@ Aceptación: cada test puede fallar por la razón correcta; campos aditivos;
 - **Sin cambios de tablas ni columnas**: se reutiliza el índice único
   `LogroUsuario (IdUsuario, IdLogro)`.
 - **Decisiones:** Q1 acotada (sin logging redundante), Q2 aplicada (contrato
-  enriquecido), Q3 aplicada (`VerificarLogroAsync` por `IdLogro`).
+  enriquecido), Q3 aplicada (`VerificarLogroAsync` por `IdLogro`). Q3 se revisó
+  en la Ronda R (§7): al no tener llamadores, la función se eliminó.
+
+## 7. Ronda R - cierre de brechas de la evaluación
+
+La evaluación de M1–M4 (9.0/10) enumeró cinco brechas. La Ronda R las cierra sin
+cambios de esquema, con un commit por ronda y control negativo donde el riesgo
+era la sensibilidad del test.
+
+### 7.1 Decisiones
+
+| # | Decisión | Elección y razón |
+|---|---|---|
+| D-R1 · `VerificarLogroAsync` | Eliminar | No tenía llamadores en `src/` (código muerto, YAGNI) ni endpoint propio. Se retira del puerto, la implementación y el fake. Reintroducir es trivial si aparece un consumidor real. Supersede M1.2. |
+| D-R2 · `EstaActivo` | Eliminar | `EstaActivo = (Estatus == 1)` es siempre `true` (la fila solo existe estando activa). El desbloqueo se lee de `Desbloqueado` + `FechaDesbloqueo`; se evita un campo redundante y engañoso. |
+
+### 7.2 Tareas y resultado
+
+| # | Tarea | Resultado |
+|---|---|---|
+| R1 | Control negativo del test de concurrencia | Se revirtió temporalmente `AplicarLogrosAsync` al read-then-write previo y se corrió el test 20 veces: **20/20 fallos** con `23505 duplicate key value violates unique constraint "LogroUsuario_IdUsuario_IdLogro_idx"`. Con el upsert actual volvió a **4/4** verde. El test es sensible: no requirió rediseño. |
+| R2 | Cobertura de `/api/estadisticas/mias` | 2 tests: **404** con usuario eliminado y token vigente (claims ya emitidos); payload **anidado** de logros con `id`/`meta`/`progreso`/`desbloqueado`/`fechaDesbloqueo`. |
+| R3 | Limpieza de contrato | D-R1 y D-R2 aplicadas en puerto, implementación, fake, `LogroDatos` y proyección; se retira el test del código muerto. |
+| R4 | Documentación y cierre | Esta sección y actualización de `fase18` / `plan-fases-16-18`. |
+
+### 7.3 Estado de ejecución
+
+| Ronda | Commit | Verificación |
+|---|---|---|
+| R1 · Control negativo | (sin código; evidencia en §7.2) | 20/20 fallos con la implementación antigua; 4/4 verde tras restaurar. |
+| R2 · Cobertura `/mias` | `126b825` | `LogrosEstadisticasEndpointsTests`: 9/9 en verde. |
+| R3 · Limpieza de contrato | `6a7b213` | `VerificarLogroAsync` y `EstaActivo` sin referencias. |
+| R4 · Documentación | este commit | Este documento y las notas de fase. |
+
+- **Build:** 0 errores; 2 warnings preexistentes (`PartidaRepository`, ajenos).
+- **Tests:** 317 → **318/318** en verde (se retiró 1 test de código muerto y se
+  añadieron 2 de contrato HTTP).
+- **Sin cambios de tablas ni columnas.**
