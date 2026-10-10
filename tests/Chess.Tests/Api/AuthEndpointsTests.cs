@@ -162,6 +162,84 @@ public sealed class AuthEndpointsTests : IClassFixture<ApiPruebaFactory>
         }
     }
 
+    // ---- Ronda U: sesiones y revocación dirigida ----
+
+    [Fact]
+    public async Task Login_persiste_la_sesion_con_el_jti_del_token()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            var (id, token) = await RegistrarYLoginConIdAsync(cliente, correo);
+            var jti = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler()
+                .ReadJwtToken(token).Claims.First(c => c.Type == "jti").Value;
+
+            using var scope = _fabrica.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+            var sesion = await db.SesionesUsuario.AsNoTracking()
+                .SingleAsync(s => s.IdUsuario == id && s.Token == jti);
+
+            Assert.Equal((short)1, sesion.Estatus);
+            Assert.True(sesion.FechaExpiracion > sesion.FechaInicio);
+            // El JWT completo nunca se persiste: la columna Token guarda el jti.
+            Assert.DoesNotContain(token, sesion.Token);
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    [Fact]
+    public async Task Token_con_sesion_cerrada_devuelve_401()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            var (id, token) = await RegistrarYLoginConIdAsync(cliente, correo);
+
+            // Con la sesión activa, el endpoint responde.
+            Assert.Equal(HttpStatusCode.OK, (await ConTokenAsync(cliente, "/api/auth/me", token)).StatusCode);
+
+            // Se cierra la sesión (mecanismo base de logout): el token sigue
+            // firmado y vigente, pero deja de valer de inmediato.
+            var cerradas = await CerrarSesionesAsync(id);
+            Assert.Equal(1, cerradas);
+
+            Assert.Equal(HttpStatusCode.Unauthorized, (await ConTokenAsync(cliente, "/api/auth/me", token)).StatusCode);
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    [Fact]
+    public async Task Token_con_sesion_expirada_devuelve_401()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            var (id, token) = await RegistrarYLoginConIdAsync(cliente, correo);
+
+            using (var scope = _fabrica.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+                await db.SesionesUsuario.Where(s => s.IdUsuario == id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.FechaExpiracion, DateTime.UtcNow.AddMinutes(-1)));
+            }
+
+            Assert.Equal(HttpStatusCode.Unauthorized, (await ConTokenAsync(cliente, "/api/auth/me", token)).StatusCode);
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
     [Fact]
     public async Task Me_sin_token_devuelve_401()
     {
@@ -275,6 +353,28 @@ public sealed class AuthEndpointsTests : IClassFixture<ApiPruebaFactory>
             new { correo, contrasena = "clave-#Segura1" });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         return (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+    }
+
+    private static async Task<(int id, string token)> RegistrarYLoginConIdAsync(HttpClient cliente, string correo)
+    {
+        var registro = await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correo));
+        var id = (await registro.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("usuario").GetProperty("id").GetInt32();
+
+        var login = await cliente.PostAsJsonAsync("/api/auth/login",
+            new { correo, contrasena = "clave-#Segura1" });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var token = (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+        return (id, token);
+    }
+
+    private async Task<int> CerrarSesionesAsync(int idUsuario)
+    {
+        using var scope = _fabrica.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        return await db.SesionesUsuario
+            .Where(s => s.IdUsuario == idUsuario)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Estatus, (short)0));
     }
 
     private static Task<HttpResponseMessage> ConTokenAsync(HttpClient cliente, string ruta, string token)

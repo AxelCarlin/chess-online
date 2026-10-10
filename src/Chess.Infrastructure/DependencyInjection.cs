@@ -33,6 +33,8 @@ public static class DependencyInjection
         // Repositorios orientados a los casos de uso. Scoped para compartir el
         // mismo DbContext y correr dentro de la misma transacción relacional.
         services.AddScoped<IUsuarioRepository, UsuarioRepository>();
+        // Sesiones de usuario (Ronda U): base de la revocación dirigida de tokens.
+        services.AddScoped<ISesionUsuarioRepository, SesionUsuarioRepository>();
         services.AddScoped<IPartidaRepository, PartidaRepository>();
         services.AddScoped<IMovimientoRepository, MovimientoRepository>();
         services.AddScoped<IEmparejamientoRepository, EmparejamientoRepository>();

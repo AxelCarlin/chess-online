@@ -140,6 +140,8 @@ internal static class PruebasDatos
                 await db.LogrosUsuario.Where(lu => lista.Contains(lu.IdUsuario)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
                 await db.HistorialesClasificacion.Where(h => lista.Contains(h.IdUsuario)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
                 await db.ClasificacionesUsuario.Where(c => lista.Contains(c.IdUsuario)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+                // Sesiones de usuario (Ronda U): dependen de Usuario (IdUsuario/IdUsuarioCrea).
+                await db.SesionesUsuario.Where(s => lista.Contains(s.IdUsuario)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
                 await db.Usuarios.Where(u => lista.Contains(u.Id)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
             }
         }

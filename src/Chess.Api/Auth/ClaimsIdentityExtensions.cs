@@ -22,4 +22,12 @@ internal static class ClaimsIdentityExtensions
             ?? principal?.FindFirstValue(ClaimTypes.NameIdentifier);
         return int.TryParse(sub, out var id) ? id : null;
     }
+
+    /// <summary>
+    /// Identificador de la sesión (<c>jti</c>) del JWT, o <c>null</c> si el
+    /// principal es anónimo o el claim no está presente (p. ej. un token emitido
+    /// antes de la Ronda U). Se usa para validar/revocar la sesión concreta.
+    /// </summary>
+    public static string? ObtenerJti(this ClaimsPrincipal? principal) =>
+        principal?.FindFirstValue(JwtRegisteredClaimNames.Jti);
 }

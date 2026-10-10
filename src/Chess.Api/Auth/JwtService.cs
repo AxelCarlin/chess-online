@@ -17,7 +17,11 @@ public sealed class JwtService
 
     public JwtService(JwtOptions opciones) => _opciones = opciones;
 
-    public sealed record ResultadoToken(string Token, DateTime ExpiraEn);
+    /// <summary>
+    /// Token emitido más su <c>jti</c>: la capa API lo persiste como sesión
+    /// (<c>SesionUsuario.Token</c>) para habilitar la revocación dirigida.
+    /// </summary>
+    public sealed record ResultadoToken(string Token, DateTime ExpiraEn, string Jti);
 
     public ResultadoToken GenerarToken(UsuarioDto usuario)
     {
@@ -26,13 +30,14 @@ public sealed class JwtService
 
         var ahora = DateTime.UtcNow;
         var expiraEn = ahora.AddMinutes(_opciones.ExpirationMinutes);
+        var jti = Guid.NewGuid().ToString();
 
         var claims = new[]
         {
             new Claim(JwtRegisteredClaimNames.Sub, usuario.Id.ToString()),
             new Claim(JwtRegisteredClaimNames.Email, usuario.Correo),
             new Claim(JwtRegisteredClaimNames.Name, usuario.Nombre),
-            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new Claim(JwtRegisteredClaimNames.Jti, jti),
         };
 
         var token = new JwtSecurityToken(
@@ -45,6 +50,6 @@ public sealed class JwtService
                 new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secreto)),
                 SecurityAlgorithms.HmacSha256));
 
-        return new ResultadoToken(new JwtSecurityTokenHandler().WriteToken(token), expiraEn);
+        return new ResultadoToken(new JwtSecurityTokenHandler().WriteToken(token), expiraEn, jti);
     }
 }

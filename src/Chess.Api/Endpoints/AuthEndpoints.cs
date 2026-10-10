@@ -35,7 +35,7 @@ public static class AuthEndpoints
             return Results.Created("/api/auth/register", new { usuario = resultado.Value });
         });
 
-        grupo.MapPost("/login", async (IniciarSesionPeticion peticion, IniciarSesion caso, JwtService jwt, CancellationToken ct) =>
+        grupo.MapPost("/login", async (IniciarSesionPeticion peticion, HttpContext http, IniciarSesion caso, RegistrarSesion sesiones, JwtService jwt, CancellationToken ct) =>
         {
             var resultado = await caso.EjecutarAsync(
                 new IniciarSesionCommand(peticion.Correo, peticion.Contrasena), ct);
@@ -50,6 +50,20 @@ public static class AuthEndpoints
             }
 
             var token = jwt.GenerarToken(resultado.Value!);
+
+            // Ronda U: registra la sesión (jti) para poder revocarla después
+            // (logout, cierre de todas las sesiones, cambio de contraseña) sin
+            // esperar a la expiración del JWT. Metadatos del cliente acotados a
+            // la longitud de las columnas.
+            var agente = http.Request.Headers.UserAgent.ToString();
+            await sesiones.EjecutarAsync(new RegistrarSesionCommand(
+                resultado.Value!.Id,
+                token.Jti,
+                FechaInicio: DateTime.UtcNow,
+                FechaExpiracion: token.ExpiraEn,
+                DireccionIp: http.Connection.RemoteIpAddress?.ToString(),
+                AgenteUsuario: agente.Length > 500 ? agente[..500] : agente), ct);
+
             return Results.Ok(new
             {
                 token = token.Token,

@@ -42,6 +42,8 @@ builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<JwtService>();
 builder.Services.AddScoped<RegistrarUsuario>();
 builder.Services.AddScoped<IniciarSesion>();
+// Ronda U: persiste la sesión (jti) emitida en el login para poder revocarla.
+builder.Services.AddScoped<RegistrarSesion>();
 
 // ---------- Matchmaking persistente (Fase 10) ----------
 // Casos de uso del flujo: solicitar (insert + cruce), cancelar y consultar.
@@ -120,6 +122,11 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             // autenticada. Un usuario borrado o inactivo deja de valer aunque su
             // token siga vigente (el JWT es autocontenido): 401 inmediato.
             // Cubre también el handshake de SignalR, que usa el mismo esquema.
+            //
+            // Ronda U: además del estado de la cuenta, la sesión (claim jti) debe
+            // seguir registrada y vigente. Es lo que hace efectiva la revocación
+            // dirigida (logout, cierre de todas las sesiones, cambio de
+            // contraseña) sin esperar a la expiración del JWT.
             OnTokenValidated = async contexto =>
             {
                 var idUsuario = contexto.Principal?.ObtenerIdUsuario();
@@ -129,11 +136,21 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     return;
                 }
 
-                var usuarios = contexto.HttpContext.RequestServices
-                    .GetRequiredService<IUsuarioRepository>();
-                if (!await usuarios.EstaActivoAsync(idUsuario.Value, contexto.HttpContext.RequestAborted))
+                var servicios = contexto.HttpContext.RequestServices;
+                var ct = contexto.HttpContext.RequestAborted;
+
+                var usuarios = servicios.GetRequiredService<IUsuarioRepository>();
+                if (!await usuarios.EstaActivoAsync(idUsuario.Value, ct))
                 {
                     contexto.Fail("La cuenta no está activa.");
+                    return;
+                }
+
+                var jti = contexto.Principal?.ObtenerJti();
+                var sesiones = servicios.GetRequiredService<ISesionUsuarioRepository>();
+                if (string.IsNullOrEmpty(jti) || !await sesiones.SesionActivaAsync(jti, idUsuario.Value, ct))
+                {
+                    contexto.Fail("La sesión no está activa.");
                 }
             },
         };
