@@ -143,6 +143,70 @@ public sealed class LogrosEstadisticasEndpointsTests : IClassFixture<ApiPruebaFa
         }
     }
 
+    [Fact]
+    public async Task Estadisticas_mias_anida_logros_con_meta_progreso_y_desbloqueo()
+    {
+        var correo = CorreoUnico();
+        using var cliente = _fabrica.CreateClient();
+        try
+        {
+            var (token, idUsuario) = await RegistrarYAutenticarAsync(cliente, correo);
+            await SembrarLogrosAsync(idUsuario);
+
+            var respuesta = await PeticionConToken(cliente, "/api/estadisticas/mias", token);
+
+            Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+            var logros = (await respuesta.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("logros")
+                .EnumerateArray()
+                .ToList();
+            Assert.Equal(2, logros.Count);
+
+            // Desbloqueado (Id 3 = «Ganar la primera partida», Meta 1).
+            var desbloqueado = logros.Single(l => l.GetProperty("id").GetInt32() == 3);
+            Assert.Equal(1, desbloqueado.GetProperty("meta").GetInt32());
+            Assert.Equal(1, desbloqueado.GetProperty("progreso").GetInt32());
+            Assert.True(desbloqueado.GetProperty("desbloqueado").GetBoolean());
+            Assert.NotEqual(JsonValueKind.Null, desbloqueado.GetProperty("fechaDesbloqueo").ValueKind);
+
+            // En progreso (Id 4, Meta 10).
+            var enProgreso = logros.Single(l => l.GetProperty("id").GetInt32() == 4);
+            Assert.Equal(10, enProgreso.GetProperty("meta").GetInt32());
+            Assert.Equal(2, enProgreso.GetProperty("progreso").GetInt32());
+            Assert.False(enProgreso.GetProperty("desbloqueado").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, enProgreso.GetProperty("fechaDesbloqueo").ValueKind);
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    [Fact]
+    public async Task Estadisticas_mias_de_usuario_eliminado_devuelve_404()
+    {
+        var correo = CorreoUnico();
+        using var cliente = _fabrica.CreateClient();
+        try
+        {
+            var (token, _) = await RegistrarYAutenticarAsync(cliente, correo);
+
+            // El token sigue vigente (los claims ya se emitieron), pero el usuario
+            // ya no existe en la base: no hay proyección que devolver.
+            await LimpiarUsuariosAsync(correo);
+
+            var respuesta = await PeticionConToken(cliente, "/api/estadisticas/mias", token);
+
+            Assert.Equal(HttpStatusCode.NotFound, respuesta.StatusCode);
+            var cuerpo = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.False(string.IsNullOrWhiteSpace(cuerpo.GetProperty("error").GetString()));
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
     // ---------------------------------------------------------------------
     // GET /api/estadisticas/ranking/{tipo}
     // ---------------------------------------------------------------------
