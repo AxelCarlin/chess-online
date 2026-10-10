@@ -19,7 +19,8 @@
 }
 
 /* ===== BASE BUTTON (común a todas las variantes) ===== */
-.b {
+button.b,
+a.b {
   display: inline-flex;
   align-items: center;
   justify-content: center;

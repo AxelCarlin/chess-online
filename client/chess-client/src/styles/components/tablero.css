@@ -68,7 +68,7 @@
   position: relative;
   width: var(--bs);
   height: var(--bs);
-  border: 1px solid var(--bd2);
+  border: 1px solid var(--bd);
 }
 
 .sqs {
@@ -94,7 +94,7 @@
 
 .s .co {
   position: absolute;
-  font: 700 10px var(--nd-font-mono);
+  font: 700 11px var(--nd-font-mono);
   color: var(--t3);
   pointer-events: none;
 }
@@ -112,10 +112,11 @@
 .s.last::after {
   content: "";
   position: absolute;
-  inset: 10%;
-  border: 2px solid var(--t1);
-  border-radius: 50%;
+  inset: 0;
+  border: 1px solid var(--t2);
+  border-radius: 0;
   pointer-events: none;
+  z-index: 3;
 }
 
 .s.sel::after {
@@ -195,6 +196,19 @@
 }
 
 /* Piezas SVG (mismo trazo que la maqueta). */
+.pe,
+.pc-el,
+.pc,
+.pc.b,
+.pc.w {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: 0 !important;
+  background: none !important;
+  min-height: 0 !important;
+}
+
 .pc {
   display: block;
   stroke-width: 1.5;
