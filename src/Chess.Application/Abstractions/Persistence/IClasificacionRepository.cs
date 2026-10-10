@@ -1,3 +1,4 @@
+using Chess.Application.CasosDeUso.Clasificacion;
 using Chess.Application.Clasificacion;
 using Chess.Application.Contracts;
 
@@ -53,12 +54,18 @@ public interface IClasificacionRepository
     /// nuevos ratings con <see cref="CalculoElo"/> y escribe las dos filas de
     /// <c>HistorialClasificacion</c>.
     /// </summary>
+    /// <returns>
+    /// <c>true</c> si la liquidación se aplicó en esta llamada; <c>false</c>
+    /// cuando ya estaba liquidada (no-op idempotente) o la partida no es válida.
+    /// El retorno permite a <see cref="LiquidarPartidaFin"/> ejecutar solo una
+    /// vez las proyecciones derivadas (estadísticas, rachas, logros).
+    /// </returns>
     /// <remarks>
     /// Debe invocarse dentro de una transacción abierta (el bloqueo solo es
     /// efectivo mientras la transacción está viva; ver
     /// <see cref="LiquidarPartidaFin"/>).
     /// </remarks>
-    Task ActualizarDespuesDePartidaAsync(
+    Task<bool> ActualizarDespuesDePartidaAsync(
         int idPartida,
         int idUsuarioBlancas,
         int idUsuarioNegras,

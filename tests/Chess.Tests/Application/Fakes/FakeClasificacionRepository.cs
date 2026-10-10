@@ -60,7 +60,7 @@ public sealed class FakeClasificacionRepository : IClasificacionRepository
         CancellationToken ct = default)
         => Task.FromResult(PartidasLiquidadas.Contains(idPartida));
 
-    public Task ActualizarDespuesDePartidaAsync(
+    public Task<bool> ActualizarDespuesDePartidaAsync(
         int idPartida,
         int idUsuarioBlancas,
         int idUsuarioNegras,
@@ -70,7 +70,7 @@ public sealed class FakeClasificacionRepository : IClasificacionRepository
     {
         if (idUsuarioBlancas == idUsuarioNegras || PartidasLiquidadas.Contains(idPartida))
         {
-            return Task.CompletedTask;
+            return Task.FromResult(false);
         }
 
         Asegurar(idUsuarioBlancas);
@@ -89,7 +89,7 @@ public sealed class FakeClasificacionRepository : IClasificacionRepository
         Clasificaciones[indiceNegras] = Clasificaciones[indiceNegras] with { Puntuacion = nuevoNegras };
 
         PartidasLiquidadas.Add(idPartida);
-        return Task.CompletedTask;
+        return Task.FromResult(true);
     }
 
     public FakeClasificacionRepository ConClasificacion(ClasificacionUsuarioDatos clasificacion)

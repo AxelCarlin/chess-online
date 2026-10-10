@@ -1,16 +1,21 @@
+using Chess.Application.Catalogos;
 using Chess.Application.Contracts;
 
 namespace Chess.Application.Abstractions.Persistence;
 
 /// <summary>
-/// Repositorio de solo lectura para estadísticas, rankings e historial, y de
-/// verificación de logros. Usa el esquema existente: no crea tablas ni columnas.
+/// Repositorio de estadísticas, rankings y verificación de logros. La lectura
+/// de las estadísticas se apoya en la proyección <c>EstadisticaJugador</c>
+/// mantenida por la liquidación de partida (Fase 17); el historial de partidas
+/// se sirve por <see cref="IPartidaRepository.ObtenerParticipacionesTerminadasPaginadasAsync"/>
+/// (Fase 15), sin duplicar consultas. No crea tablas ni columnas.
 /// </summary>
 public interface IEstadisticasRepository
 {
     /// <summary>
-    /// Estadísticas completas del usuario (agregados de partidas, rachas y
-    /// logros), o <c>null</c> si el usuario no existe.
+    /// Estadísticas completas del usuario (agregados de partidas, racha y
+    /// logros), o <c>null</c> si el usuario no existe. Un usuario existente sin
+    /// partidas devuelve un DTO con totales a cero (no es un error).
     /// </summary>
     Task<EstadisticasUsuarioDatos?> ObtenerEstadisticasUsuarioAsync(
         int idUsuario,
@@ -23,16 +28,27 @@ public interface IEstadisticasRepository
         int pageSize,
         CancellationToken ct = default);
 
-    /// <summary>Historial de partidas del usuario, paginado.</summary>
-    Task<(List<HistorialPartidaDatos> Items, int Total)> ObtenerHistorialPartidasAsync(
-        int idUsuario,
-        int page,
-        int pageSize,
-        CancellationToken ct = default);
-
     /// <summary>Indica si el usuario ya tiene desbloqueado el logro indicado.</summary>
     Task<bool> VerificarLogroAsync(
         int idUsuario,
         string tipoLogro,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Actualiza la proyección <c>EstadisticaJugador</c> tras la liquidación de
+    /// una partida (ganadas/perdidas/tablas por jugador, según el resultado).
+    /// Upsert idempotente por <c>IdUsuario</c>.
+    /// </summary>
+    /// <remarks>
+    /// Debe invocarse dentro de la misma transacción de la liquidación Elo y
+    /// <b>solo cuando</b> esa liquidación se aplicó (ver el retorno de
+    /// <see cref="IClasificacionRepository.ActualizarDespuesDePartidaAsync"/>),
+    /// para no contabilizar la partida dos veces.
+    /// </remarks>
+    Task ActualizarDespuesDePartidaAsync(
+        int idPartida,
+        int idUsuarioBlancas,
+        int idUsuarioNegras,
+        ResultadoPartida resultado,
         CancellationToken ct = default);
 }

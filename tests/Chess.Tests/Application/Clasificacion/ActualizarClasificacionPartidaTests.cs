@@ -33,6 +33,7 @@ public class ActualizarClasificacionPartidaTests
         var resultado = await caso.EjecutarAsync(1);
 
         Assert.True(resultado.IsSuccess);
+        Assert.True(resultado.Value);
         var blanca = Assert.Single(clasificaciones.Clasificaciones, c => c.IdUsuario == 10);
         var negra = Assert.Single(clasificaciones.Clasificaciones, c => c.IdUsuario == 20);
         Assert.Equal(1216, blanca.Puntuacion);
@@ -70,10 +71,12 @@ public class ActualizarClasificacionPartidaTests
         var clasificaciones = new FakeClasificacionRepository();
         var caso = new ActualizarClasificacionPartida(partidas, clasificaciones);
 
-        await caso.EjecutarAsync(1);
+        var primero = await caso.EjecutarAsync(1);
         var segundo = await caso.EjecutarAsync(1);
 
+        Assert.True(primero.Value);
         Assert.True(segundo.IsSuccess);
+        Assert.False(segundo.Value); // no-op idempotente
         var blanca = clasificaciones.Clasificaciones.Single(c => c.IdUsuario == 10);
         var negra = clasificaciones.Clasificaciones.Single(c => c.IdUsuario == 20);
         Assert.Equal(1216, blanca.Puntuacion);

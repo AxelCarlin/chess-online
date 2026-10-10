@@ -158,6 +158,7 @@ builder.Services.AddScoped<ObtenerClasificacionUsuario>();
 builder.Services.AddScoped<LiquidarPartidaFin>();
 
 // ---------- Fase 17: estadísticas, rankings e historial ----------
+builder.Services.AddScoped<ActualizarEstadisticasPartida>();
 builder.Services.AddScoped<ObtenerEstadisticasUsuario>();
 builder.Services.AddScoped<ObtenerRankingCategoria>();
 
@@ -217,6 +218,7 @@ app.MapAuthEndpoints();
 app.MapMatchmakingEndpoints();
 app.MapPartidasEndpoints();
 app.MapClasificacionEndpoints();
+app.MapEstadisticasEndpoints();
 
 // Endpoint de SignalR (Fase 11): /hubs/chess, protegido por el JWT del handshake.
 app.MapHub<ChessHub>(ChessHub.Ruta);

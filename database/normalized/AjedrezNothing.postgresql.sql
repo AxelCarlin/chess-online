@@ -468,6 +468,10 @@ CREATE UNIQUE INDEX ON "HistorialClasificacion" ("IdPartida", "IdUsuario") WHERE
 
 CREATE UNIQUE INDEX ON "LogroUsuario" ("IdUsuario", "IdLogro");
 
+-- Proyección de estadísticas por usuario (Fase 17, D1): una única fila por
+-- jugador para que el upsert de la liquidación sea atómico (ON CONFLICT).
+CREATE UNIQUE INDEX ON "EstadisticaJugador" ("IdUsuario");
+
 ALTER TABLE "Usuario" ADD FOREIGN KEY ("IdEstadoUsuario") REFERENCES "EstadoUsuario" ("Id") DEFERRABLE INITIALLY IMMEDIATE;
 
 ALTER TABLE "Usuario" ADD FOREIGN KEY ("IdUsuarioCrea") REFERENCES "Usuario" ("Id") DEFERRABLE INITIALLY IMMEDIATE;

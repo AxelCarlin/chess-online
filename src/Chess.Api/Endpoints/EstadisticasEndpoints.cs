@@ -9,17 +9,18 @@ public static class EstadisticasEndpoints
     {
         var grupo = app.MapGroup("/api/estadisticas").RequireAuthorization();
 
-        // Estadísticas de un usuario.
-        grupo.MapGet("/usuario/{idUsuario:int}", async (
-            int idUsuario,
+        // Estadísticas del usuario autenticado (decisión D2: solo lectura propia;
+        // la identidad sale del token, nunca de la ruta).
+        grupo.MapGet("/mias", async (
             ObtenerEstadisticasUsuario caso,
             CancellationToken ct) =>
         {
-            var resultado = await caso.EjecutarAsync(idUsuario, ct);
+            var resultado = await caso.EjecutarAsync(ct);
             if (resultado.IsFailure)
             {
                 return resultado.Error!.Value.Code switch
                 {
+                    ErrorCode.UsuarioNoAutenticado => Results.Unauthorized(),
                     ErrorCode.EstadisticasNoEncontradas => Results.NotFound(
                         new { error = resultado.Error!.Value.Message }),
                     _ => Results.BadRequest(new { error = resultado.Error!.Value.Message }),
@@ -42,7 +43,7 @@ public static class EstadisticasEndpoints
             });
         });
 
-        // Ranking paginado por categoría/modalidad.
+        // Ranking paginado por categoría/modalidad (lectura autenticada pública).
         grupo.MapGet("/ranking/{tipo}", async (
             string tipo,
             ObtenerRankingCategoria caso,

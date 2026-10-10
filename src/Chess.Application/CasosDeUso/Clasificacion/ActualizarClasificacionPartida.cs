@@ -11,6 +11,11 @@ namespace Chess.Application.CasosDeUso.Clasificacion;
 /// partida <b>persistida</b> (nunca del cliente), localiza a ambos jugadores por
 /// color y delega la escritura transaccional e idempotente en el repositorio.
 /// </summary>
+/// <remarks>
+/// Devuelve <c>bool</c> (aplicó o no la liquidación) para que
+/// <see cref="LiquidarPartidaFin"/> ejecute solo una vez las proyecciones
+/// derivadas de la Fase 17 (estadísticas).
+/// </remarks>
 public sealed class ActualizarClasificacionPartida
 {
     private readonly IPartidaRepository _partidas;
@@ -24,19 +29,19 @@ public sealed class ActualizarClasificacionPartida
         _clasificacion = clasificacion;
     }
 
-    public async Task<Result> EjecutarAsync(int idPartida, CancellationToken ct = default)
+    public async Task<Result<bool>> EjecutarAsync(int idPartida, CancellationToken ct = default)
     {
         var partida = await _partidas.ObtenerPorIdAsync(idPartida, ct).ConfigureAwait(false);
         if (partida is null)
         {
-            return Result.Failure(new(
+            return Result.Failure<bool>(new(
                 ErrorCode.PartidaNoEncontrada,
                 "La partida no existe."));
         }
 
         if (partida.Resultado is null)
         {
-            return Result.Failure(new(
+            return Result.Failure<bool>(new(
                 ErrorCode.OperacionInvalida,
                 "La partida no tiene un resultado que liquidar."));
         }
@@ -50,7 +55,7 @@ public sealed class ActualizarClasificacionPartida
         };
         if (resultadoBlancas is null)
         {
-            return Result.Failure(new(
+            return Result.Failure<bool>(new(
                 ErrorCode.OperacionInvalida,
                 "El resultado de la partida no es liquidable."));
         }
@@ -64,18 +69,18 @@ public sealed class ActualizarClasificacionPartida
 
         if (blancas is null || negras is null)
         {
-            return Result.Failure(new(
+            return Result.Failure<bool>(new(
                 ErrorCode.OperacionInvalida,
                 "La partida no tiene a sus dos participantes registrados."));
         }
 
-        await _clasificacion.ActualizarDespuesDePartidaAsync(
+        var aplico = await _clasificacion.ActualizarDespuesDePartidaAsync(
             idPartida,
             blancas.IdUsuario,
             negras.IdUsuario,
             resultadoBlancas.Value,
             ct: ct).ConfigureAwait(false);
 
-        return Result.Success();
+        return Result.Success(aplico);
     }
 }

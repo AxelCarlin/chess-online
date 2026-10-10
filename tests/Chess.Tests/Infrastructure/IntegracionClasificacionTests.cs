@@ -1,6 +1,7 @@
 using Chess.Application.Abstractions;
 using Chess.Application.Abstractions.Persistence;
 using Chess.Application.CasosDeUso.Clasificacion;
+using Chess.Application.CasosDeUso.Estadisticas;
 using Chess.Application.CasosDeUso.Partidas;
 using Chess.Application.Catalogos;
 using Chess.Application.Clasificacion;
@@ -211,10 +212,153 @@ public class IntegracionClasificacionTests
         }
     }
 
+    [Fact]
+    public async Task La_liquidacion_proyecta_estadisticas_y_no_recontabiliza_al_repetir()
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var estadisticas = scope.ServiceProvider.GetRequiredService<IEstadisticasRepository>();
+        var (idPartida, idBlanco, idNegro, idConfig) = await PrepararPartidaAsync(scope);
+
+        try
+        {
+            var liquidacion = LiquidacionDe(scope);
+            var finalizador = new FinalizarPartida(
+                scope.ServiceProvider.GetRequiredService<IPartidaRepository>(),
+                scope.ServiceProvider.GetRequiredService<ITransaccionBaseDatos>(),
+                liquidacion);
+
+            var fin = await finalizador.EjecutarAsync(new FinalizarPartidaCommand(
+                idPartida, ResultadoPartida.VictoriaBlancas, MotivoFinalizacionPartida.Tablas, null));
+            Assert.True(fin.IsSuccess);
+
+            var ganador = await estadisticas.ObtenerEstadisticasUsuarioAsync(idBlanco);
+            var perdedor = await estadisticas.ObtenerEstadisticasUsuarioAsync(idNegro);
+
+            Assert.NotNull(ganador);
+            Assert.Equal(1, ganador!.TotalPartidas);
+            Assert.Equal(1, ganador.PartidasGanadas);
+            Assert.Equal(0, ganador.PartidasPerdidas);
+            Assert.Equal(1216, ganador.PuntuacionTotal);
+            Assert.NotNull(ganador.UltimaPartida);
+
+            Assert.NotNull(perdedor);
+            Assert.Equal(1, perdedor!.TotalPartidas);
+            Assert.Equal(0, perdedor.PartidasGanadas);
+            Assert.Equal(1, perdedor.PartidasPerdidas);
+            Assert.Equal(1184, perdedor.PuntuacionTotal);
+
+            // Reintento idempotente: la proyección no se vuelve a contabilizar.
+            var repetido = await liquidacion.EjecutarAsync(idPartida);
+            Assert.True(repetido.IsSuccess);
+            var ganadorTrasRepetir = await estadisticas.ObtenerEstadisticasUsuarioAsync(idBlanco);
+            Assert.Equal(1, ganadorTrasRepetir!.TotalPartidas);
+            Assert.Equal(1, ganadorTrasRepetir.PartidasGanadas);
+        }
+        finally
+        {
+            await PruebasDatos.LimpiarAsync(db, idPartida, idsUsuarios: [idBlanco, idNegro], idsConfiguraciones: [idConfig]);
+        }
+    }
+
+    [Fact]
+    public async Task Usuario_sin_partidas_devuelve_estadisticas_en_cero()
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var estadisticas = scope.ServiceProvider.GetRequiredService<IEstadisticasRepository>();
+        var idUsuario = await PruebasDatos.CrearUsuarioAsync(
+            db, $"sinpartidas-{PruebasDatos.SufijoUnico()}@test.local");
+
+        try
+        {
+            var stats = await estadisticas.ObtenerEstadisticasUsuarioAsync(idUsuario);
+
+            Assert.NotNull(stats);
+            Assert.Equal(0, stats!.TotalPartidas);
+            Assert.Equal(0, stats.PartidasGanadas);
+            Assert.Equal(0, stats.PartidasEmpatadas);
+            Assert.Equal(0, stats.PartidasPerdidas);
+            Assert.Equal(0, stats.PuntuacionTotal);
+            Assert.Null(stats.UltimaPartida);
+            Assert.Empty(stats.Logros);
+        }
+        finally
+        {
+            await PruebasDatos.LimpiarAsync(db, idsUsuarios: [idUsuario]);
+        }
+    }
+
+    [Fact]
+    public async Task Usuario_inexistente_no_tiene_estadisticas()
+    {
+        using var scope = _fixture.CrearScope();
+        var estadisticas = scope.ServiceProvider.GetRequiredService<IEstadisticasRepository>();
+
+        var stats = await estadisticas.ObtenerEstadisticasUsuarioAsync(int.MaxValue);
+
+        Assert.Null(stats);
+    }
+
+    [Fact]
+    public async Task El_ranking_ordena_por_puntuacion_y_numera_posiciones()
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var estadisticas = scope.ServiceProvider.GetRequiredService<IEstadisticasRepository>();
+        var sufijo = PruebasDatos.SufijoUnico();
+        var idAlto = await PruebasDatos.CrearUsuarioAsync(db, $"alto-{sufijo}@test.local");
+        var idBajo = await PruebasDatos.CrearUsuarioAsync(db, $"bajo-{sufijo}@test.local");
+
+        // Ratings altos para que ambos encabecen el ranking de forma determinista.
+        db.ClasificacionesUsuario.AddRange(
+            new ClasificacionUsuarioEntity
+            {
+                IdUsuario = idAlto, IdSistemaClasificacion = 1, Puntuacion = 2_000_000_001,
+                FechaCreacion = DateTime.UtcNow, Estatus = 1, IdUsuarioCrea = 1,
+            },
+            new ClasificacionUsuarioEntity
+            {
+                IdUsuario = idBajo, IdSistemaClasificacion = 1, Puntuacion = 2_000_000_000,
+                FechaCreacion = DateTime.UtcNow, Estatus = 1, IdUsuarioCrea = 1,
+            });
+        await db.SaveChangesAsync();
+
+        try
+        {
+            var (items, total) = await estadisticas.ObtenerRankingCategoriaAsync("elo", page: 1, pageSize: 100);
+
+            Assert.True(total >= 2);
+            var alto = items.Single(i => i.IdUsuario == idAlto);
+            var bajo = items.Single(i => i.IdUsuario == idBajo);
+            Assert.True(alto.Posicion < bajo.Posicion);
+            Assert.Equal(alto.Posicion + 1, bajo.Posicion);
+
+            // La posición es 1-based y el item en esa posición es el esperado.
+            Assert.Equal(alto.IdUsuario, items[alto.Posicion - 1].IdUsuario);
+            Assert.NotNull(alto.NombreUsuario);
+
+            // page/pageSize se normalizan (0 → 1/20) y el tipo desconocido no inventa datos.
+            var (normalizado, _) = await estadisticas.ObtenerRankingCategoriaAsync("elo", page: 0, pageSize: 0);
+            Assert.True(normalizado.Count <= 20);
+
+            var (desconocido, totalDesconocido) = await estadisticas.ObtenerRankingCategoriaAsync("blitz", page: 1, pageSize: 20);
+            Assert.Empty(desconocido);
+            Assert.Equal(0, totalDesconocido);
+        }
+        finally
+        {
+            await PruebasDatos.LimpiarAsync(db, idsUsuarios: [idAlto, idBajo]);
+        }
+    }
+
     private static LiquidarPartidaFin LiquidacionDe(IServiceScope scope) => new(
         new ActualizarClasificacionPartida(
             scope.ServiceProvider.GetRequiredService<IPartidaRepository>(),
             scope.ServiceProvider.GetRequiredService<IClasificacionRepository>()),
+        new ActualizarEstadisticasPartida(
+            scope.ServiceProvider.GetRequiredService<IPartidaRepository>(),
+            scope.ServiceProvider.GetRequiredService<IEstadisticasRepository>()),
         scope.ServiceProvider.GetRequiredService<ITransaccionBaseDatos>());
 
     private static async Task VerificarLiquidacionAsync(

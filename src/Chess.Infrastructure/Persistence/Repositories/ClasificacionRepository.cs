@@ -118,7 +118,7 @@ public sealed class ClasificacionRepository : IClasificacionRepository
             h.IdPartida == idPartida &&
             h.IdSistemaClasificacion == idSistemaClasificacion, ct);
 
-    public async Task ActualizarDespuesDePartidaAsync(
+    public async Task<bool> ActualizarDespuesDePartidaAsync(
         int idPartida,
         int idUsuarioBlancas,
         int idUsuarioNegras,
@@ -129,7 +129,7 @@ public sealed class ClasificacionRepository : IClasificacionRepository
         if (idUsuarioBlancas == idUsuarioNegras)
         {
             // No es una partida válida entre dos jugadores distintos.
-            return;
+            return false;
         }
 
         // 1) Garantiza que existan las filas a bloquear (alta con rating inicial
@@ -161,7 +161,7 @@ public sealed class ClasificacionRepository : IClasificacionRepository
             .ConfigureAwait(false);
         if (yaLiquidada)
         {
-            return;
+            return false;
         }
 
         var porUsuario = filas.ToDictionary(f => f.IdUsuario);
@@ -190,6 +190,7 @@ public sealed class ClasificacionRepository : IClasificacionRepository
             idPartida, idUsuarioNegras, idSistemaClasificacion, ratingNegras, nuevoNegras, ahora));
 
         await _db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>Da de alta la clasificación del usuario si aún no existe (idempotente).</summary>
