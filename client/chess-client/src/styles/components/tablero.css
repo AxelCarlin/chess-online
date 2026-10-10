@@ -1,0 +1,475 @@
+/* ========== TABLERO / PARTIDA EN VIVO (Nothing) ==========
+   Portado de `ajedrez-nothing.html` y adaptado a los tokens del proyecto.
+   Todo vive bajo `.partida` para no colisionar con el sistema global de
+   tarjetas y controles (`.card`, `.seg`, …). */
+
+.partida {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nd-space-lg);
+}
+
+/* ---------- Cabecera ---------- */
+.partida__cab {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--nd-space-md);
+  flex-wrap: wrap;
+}
+
+.partida__meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.partida__color {
+  color: var(--t3);
+}
+
+.estado-conexion {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--t3);
+}
+
+.estado-conexion--conectado {
+  color: var(--nd-success, #38b000);
+}
+
+.estado-conexion--conectando,
+.estado-conexion--reconectando {
+  color: var(--nd-warning, #d7a021);
+}
+
+.estado-conexion--desconectado {
+  color: var(--red);
+}
+
+/* ---------- Cuerpo: tablero + panel ---------- */
+.partida__cuerpo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nd-space-2xl);
+  justify-content: center;
+  align-items: flex-start;
+}
+
+/* ---------- Tablero ---------- */
+.boardwrap {
+  --bs: min(90vw, 560px);
+  width: var(--bs);
+  flex: none;
+}
+
+.board {
+  position: relative;
+  width: var(--bs);
+  height: var(--bs);
+  border: 1px solid var(--bd2);
+}
+
+.sqs {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+}
+
+.s {
+  position: relative;
+  background: var(--lt);
+  cursor: pointer;
+}
+
+/* Casilla oscura: trama de puntos Nothing. */
+.s.d {
+  background-color: var(--sq);
+  background-image: radial-gradient(circle, var(--bd2) 1px, transparent 1.5px);
+  background-size: 8px 8px;
+}
+
+.s .co {
+  position: absolute;
+  font: 700 9px var(--nd-font-mono);
+  color: var(--t3);
+  pointer-events: none;
+}
+
+.s .co.r {
+  top: 3px;
+  left: 4px;
+}
+
+.s .co.f {
+  bottom: 2px;
+  right: 4px;
+}
+
+.s.last::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--t2);
+}
+
+.s.sel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--t1);
+  z-index: 3;
+}
+
+/* Destino vacío: punto central (resta por blend para verse en toda casilla). */
+.s.mv::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22%;
+  height: 22%;
+  margin: -11% 0 0 -11%;
+  background: var(--t1);
+  border-radius: 50%;
+  z-index: 3;
+  mix-blend-mode: difference;
+}
+
+/* Destino con captura: anillo. */
+.s.cp::before {
+  content: "";
+  position: absolute;
+  inset: 6%;
+  border: 2px solid var(--t1);
+  border-radius: 50%;
+  z-index: 3;
+  mix-blend-mode: difference;
+}
+
+.s.chk {
+  outline: 2px solid var(--red);
+  outline-offset: -2px;
+  z-index: 2;
+}
+
+.s.flash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--t1);
+  opacity: 0;
+  animation: tablero-fl 0.4s steps(4);
+}
+
+@keyframes tablero-fl {
+  0% { opacity: 0.5; }
+  100% { opacity: 0; }
+}
+
+.pieces {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pc-el {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 12.5%;
+  height: 12.5%;
+  transition: transform 0.45s var(--fl);
+  z-index: 4;
+  animation: tablero-in 0.3s steps(4);
+}
+
+@keyframes tablero-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Piezas SVG (mismo trazo que la maqueta). */
+.pc {
+  display: block;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  overflow: visible;
+}
+
+.board .pc {
+  width: 100%;
+  height: 100%;
+  padding: 8%;
+}
+
+.pc.w {
+  fill: #fff;
+  stroke: #000;
+}
+
+.pc.b {
+  fill: #111;
+  stroke: #fff;
+}
+
+.pc.w .dt {
+  fill: #000;
+  stroke: none;
+}
+
+.pc.b .dt {
+  fill: #fff;
+  stroke: none;
+}
+
+.pc .ln {
+  fill: none;
+}
+
+/* ---------- Overlays dentro del tablero ---------- */
+.over {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 6;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+}
+
+.over.on {
+  display: flex;
+}
+
+.over__txt {
+  font-family: var(--nd-font-dot);
+  font-weight: 800;
+  font-size: clamp(22px, 5vw, 36px);
+  text-align: center;
+  line-height: 1.3;
+}
+
+.promo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nd-space-md);
+}
+
+.promo__titulo {
+  color: var(--t3);
+}
+
+.prr {
+  display: flex;
+  gap: 8px;
+}
+
+.pb {
+  width: 72px;
+  height: 72px;
+  padding: 10px;
+  border: 1px solid var(--bd2);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--t1);
+  cursor: pointer;
+  transition: border-color var(--d1) var(--fl);
+}
+
+.pb:hover {
+  border-color: var(--t1);
+}
+
+.pb .pc {
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- Panel lateral ---------- */
+.panel {
+  width: 340px;
+  max-width: 90vw;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nd-space-lg);
+}
+
+/* Las tarjetas del panel no usan la tarjeta global rígida de 120px. */
+.partida .card {
+  position: static;
+  width: 100%;
+  height: auto;
+  padding: 16px;
+  border: 1px solid var(--bd);
+  border-radius: 16px;
+  background: transparent;
+  display: block;
+}
+
+.lab {
+  color: var(--t3);
+  margin-bottom: 10px;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.matrix {
+  display: grid;
+  grid-template-columns: repeat(5, 5px);
+  gap: 4px;
+  flex: none;
+}
+
+.matrix i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--bd);
+}
+
+.matrix i.on {
+  background: var(--t1);
+}
+
+.matrix i.rd {
+  background: var(--red);
+}
+
+.stxt {
+  font: 700 12px var(--nd-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.5;
+}
+
+.clk {
+  margin-top: 14px;
+  color: var(--t2);
+  display: flex;
+  gap: 14px;
+}
+
+.clk--activo {
+  color: var(--t1);
+}
+
+/* Barra de material (20 segmentos). */
+.mbar {
+  display: flex;
+  gap: 3px;
+  height: 10px;
+  margin-top: 8px;
+}
+
+.mbar i {
+  flex: 1;
+  background: var(--bd);
+}
+
+.mbar i.on {
+  background: var(--t1);
+}
+
+.caps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-height: 22px;
+}
+
+.caps .pc {
+  width: 20px;
+  height: 20px;
+}
+
+.caps__vacio {
+  color: var(--t3);
+}
+
+.caps__balance {
+  color: var(--t3);
+  margin-top: 8px;
+}
+
+.moves {
+  max-height: 168px;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: 28px 1fr 1fr;
+  gap: 4px 8px;
+  font: 400 12px var(--nd-font-mono);
+  color: var(--t2);
+}
+
+.moves b {
+  color: var(--t3);
+  font-weight: 400;
+}
+
+.moves .cur {
+  color: var(--t1);
+}
+
+.moves__vacio {
+  grid-column: 1 / 4;
+  color: var(--t3);
+}
+
+/* ---------- Controles ---------- */
+.btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.partida .confirmar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nd-space-md);
+  padding: 16px;
+  border: 1px solid var(--bd);
+  border-radius: 16px;
+}
+
+/* Peligro: reservado al rojo Nothing (abandono). */
+.btn--peligro {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.btn--peligro:hover {
+  background: var(--red);
+  color: var(--nd-black);
+}
+
+/* Estados de alerta. */
+.panel-alerta--error {
+  border-color: var(--red);
+}
+
+.status-dot--error {
+  background: var(--red);
+}
+
+/* ---------- Movimiento reducido ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .pc-el {
+    transition: none;
+  }
+
+  .s.flash::after,
+  .pc-el {
+    animation: none;
+  }
+}

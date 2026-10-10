@@ -34,12 +34,15 @@ public sealed record PartidaEstadoDto(
     int FullmoveNumber,
     bool EsJaque,
     bool Terminada,
+    IReadOnlyList<string> MovimientosLegales,
     EstadoRelojDto? Reloj = null)
 {
     /// <summary>
     /// Proyecta un tablero del motor (Chess.Domain) al estado de partida.
     /// El motor conserva la única representación de tablero; esta proyección
-    /// solo reorganiza datos para API/cliente, no duplica reglas.
+    /// solo reorganiza datos para API/cliente, no duplica reglas. La lista
+    /// <c>MovimientosLegales</c> la genera el propio motor (UCI, p.ej. "e2e4" o
+    /// "e7e8q") para que el cliente pinte los destinos sin calcular reglas.
     /// </summary>
     public static PartidaEstadoDto DesdeTablero(
         Game tablero,
@@ -61,5 +64,6 @@ public sealed record PartidaEstadoDto(
             tablero.Position.HalfmoveClock,
             tablero.Position.FullmoveNumber,
             tablero.IsCheck,
-            tablero.IsTerminated);
+            tablero.IsTerminated,
+            tablero.GenerateLegalMoves().Select(m => m.ToUci()).ToArray());
 }

@@ -334,7 +334,9 @@ public sealed class ChessHub : Hub
             Estado: dto.Estado.ToString(),
             Resultado: dto.Resultado?.ToString(),
             MotivoFinalizacion: dto.Motivo?.ToString(),
-            Turno: dto.Turno.ToString());
+            Turno: dto.Turno.ToString(),
+            EsJaque: dto.EsJaque,
+            MovimientosLegales: dto.MovimientosLegales);
 
         // Solo después de confirmar la transacción PostgreSQL se notifica al grupo.
         var grupo = NombreGrupoPartida(dto.IdPartida);
@@ -439,7 +441,9 @@ public sealed class ChessHub : Hub
         string Estado,
         string? Resultado,
         string? MotivoFinalizacion,
-        string Turno);
+        string Turno,
+        bool EsJaque,
+        IReadOnlyList<string> MovimientosLegales);
 
     /// <summary>Estado del reloj al momento de un cambio (movimiento/timeout).</summary>
     public sealed record EstadoRelojActualizadoEvento(
@@ -513,6 +517,7 @@ public sealed record PartidaEstadoRespuesta(
     int FullmoveNumber,
     bool EsJaque,
     bool Terminada,
+    IReadOnlyList<string> MovimientosLegales,
     EstadoRelojRespuesta? Reloj = null)
 {
     public static PartidaEstadoRespuesta Desde(PartidaEstadoDto dto) =>
@@ -529,6 +534,7 @@ public sealed record PartidaEstadoRespuesta(
             dto.FullmoveNumber,
             dto.EsJaque,
             dto.Terminada,
+            dto.MovimientosLegales,
             dto.Reloj is null
                 ? null
                 : new EstadoRelojRespuesta(

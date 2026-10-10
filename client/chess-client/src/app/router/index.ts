@@ -38,6 +38,30 @@ const rutas: RouteRecordRaw[] = [
     component: () => import('@/features/auth/CuentaView.vue'),
     meta: { titulo: 'nav.cuenta' },
   },
+  {
+    path: '/historial',
+    name: 'historial',
+    component: () => import('@/features/historial/HistorialView.vue'),
+    meta: { titulo: 'nav.historial' },
+  },
+  {
+    path: '/historial/:id',
+    name: 'replay',
+    component: () => import('@/features/historial/ReplayView.vue'),
+    meta: { titulo: 'nav.replay' },
+  },
+  {
+    path: '/perfil',
+    name: 'perfil',
+    component: () => import('@/features/perfil/PerfilView.vue'),
+    meta: { titulo: 'nav.perfil' },
+  },
+  {
+    path: '/ranking',
+    name: 'ranking',
+    component: () => import('@/features/ranking/RankingView.vue'),
+    meta: { titulo: 'nav.ranking' },
+  },
   { path: '/:ruta(.*)*', redirect: '/' },
 ]
 

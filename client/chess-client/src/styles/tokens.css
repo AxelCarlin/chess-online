@@ -170,6 +170,10 @@
   --t3:  #8c8c8c;
   --red: #D71921;
 
+  /* Casillas del tablero: oscura (--sq, tramada) y clara (--lt). */
+  --sq:  #262626;
+  --lt:  #000000;
+
   /* Curva fluida (entradas, hover, foco) y duraciones. */
   --fl: cubic-bezier(0.22, 1, 0.36, 1);
   --d1: 0.2s;
@@ -214,4 +218,6 @@
   --t2:  #555555;
   --t3:  #6b6b6b;
   --red: #D71921;
+  --sq:  #9a9a9a;
+  --lt:  #f5f5f5;
 }

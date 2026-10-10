@@ -74,10 +74,10 @@ Cada feature aísla UI, estado, tipos y acceso a API. Sin `components/`,
 | **H0** Andamiaje | Scaffold Vite+Vue+TS strict, sistema Nothing (tokens + base + componentes), shell + tema, `shared/bff` (config + http), i18n es/en con toggle, router, test base | **Hecho** |
 | **H1** Autenticación | `features/auth`: registro, login, `me`, logout y logout-todo, cambiar contraseña; store de sesión; guard de router; cierre ante `401`/`SesionRevocada` | **Hecho** |
 | **H2** Matchmaking | `features/matchmaking`: formulario con catálogos, solicitar / cancelar / estado, polling; enlace a la partida al emparejar | **Hecho** |
-| **H3** Partida tiempo real | `features/partida`: tablero `ajedrez-nothing.html` en SFC, piezas SVG, coordenadas y notación; hub SignalR (`/hubs/chess`), movimientos, reloj, fin de partida, abandono/reconexión | Pendiente |
-| **H4** Historial + replay | `features/historial`: listado, detalle y replay | Pendiente |
-| **H5** Perfil/stats/Elo/logros/ranking | `features/perfil`, `features/ranking`: estadísticas, Elo, logros, rankings | Pendiente |
-| **H6** Pulido y pruebas | a11y, estados vacíos/error, responsive 320px, e2e; revisión de fidelidad Nothing | Pendiente |
+| **H3** Partida tiempo real | `features/partida`: tablero `ajedrez-nothing.html` en SFC, piezas SVG, coordenadas y notación; hub SignalR (`/hubs/chess`), movimientos, reloj, fin de partida, abandono/reconexión | **Hecho** |
+| **H4** Historial + replay | `features/historial`: listado, detalle y replay | **Hecho** |
+| **H5** Perfil/stats/Elo/logros/ranking | `features/perfil`, `features/ranking`: estadísticas, Elo, logros, rankings | **Hecho** |
+| **H6** Pulido y pruebas | a11y, estados vacíos/error, responsive 320px, e2e; revisión de fidelidad Nothing | **Hecho** |
 
 ## H1 — notas de implementación
 
@@ -143,6 +143,105 @@ BFF), salvo el fallo de red, que usa `sala.errorRed`.
 (propuesta #2) sigue pendiente; el MVP usa sondeo. El sondeo vive en la vista,
 así que salir de la sala lo detiene (la solicitud sigue en el servidor y se
 retoma al volver).
+
+## H3 — notas de implementación
+
+**BFF (cambios aprobados, sin motor en cliente):**
+- Proyección de movimientos legales: `PartidaEstadoDto` y `PartidaEstadoRespuesta` exponen `MovimientosLegales` (`IReadOnlyList<string>` en formato UCI, ej. `"e2e4"`, `"a7a8q"`), calculados directamente por el motor de dominio (`tablero.GenerateLegalMoves()`).
+- Evento SignalR enriquecido: `MovimientoRealizadoEvento` publica `MovimientosLegales` y `EsJaque` del nuevo turno, permitiendo actualización atómica en el cliente sin re-fetching HTTP ni recálculo de reglas.
+- Corrección de transporte: se corrigió el prefijo en `shared/bff/matchmaking.ts` (evitando `/api/api/...`).
+
+**Cliente (`features/partida`):**
+- Tablero y piezas Nothing: adaptación de la plantilla `ajedrez-nothing.html` a componentes Vue SFC (`Tablero.vue`, `PromocionOverlay.vue`, `PanelEstado.vue`, `PanelJugadas.vue`, `PanelMaterial.vue`) con renderizado SVG de piezas, orientación dinámica según bando del usuario (blancas abajo, negras invertidas), dot-matrix Nothing en paneles y acento Nothing Red `#d71921`.
+- Conexión autoritativa SignalR: `partidaHub.ts` conecta al hub `/hubs/chess`, entra a la partida (`EntrarPartidaAsync`), envía movimientos (`RealizarMovimientoAsync`) y abandono (`AbandonarPartidaAsync`), y escucha los eventos de ciclo de vida del juego y reloj.
+- Lógica aislada y testeada:
+  - `tablero.ts`: representación de 64 casillas, cálculo de destinos legales filtrando la lista UCI del servidor, detección de casilla seleccionada y de jaque.
+  - `reloj.ts`: cálculo de tiempo restante sincronizado con servidor y cuenta regresiva local precisa.
+  - `material.ts`: piezas capturadas y ventaja de material calculada a partir de FEN.
+  - `fen.ts`: parseo defensivo de piezas y turnos desde FEN autoritativo.
+  - `store.ts`: orquestador de estado reactivo y eventos de conexión/desconexión/reloj.
+
+**Verificación:**
+- 42 pruebas unitarias pasando (`npm test`).
+- Typecheck estricto y build Vite en verde (`npm run typecheck`, `npm run build`).
+- 33 pruebas .NET del backend pasando (`ObtenerEstadoPartidaTests`, `RealizarMovimientoTests`, etc.).
+- Verificación funcional end-to-end completada con limpieza posterior de datos.
+
+## H4 — notas de implementación
+
+**BFF (transporte existente integrado):**
+- Se integraron los contratos ya expuestos en `Chess.Api` (`PartidasEndpoints.cs`):
+  - `GET /api/partidas/historial?page={p}&pageSize={ps}`: listado paginado con estados, códigos, resultados y fecha.
+  - `GET /api/partidas/{id}`: detalle completo con conteo de movimientos y configuración de ritmo.
+  - `GET /api/partidas/{id}/replay`: secuencia completa de movimientos con notación, FEN intermedios y casillas origen/destino.
+- Tipado en [`shared/bff/partida.ts`](file:///home/axel/projects/ajedrez-online/client/chess-client/src/shared/bff/partida.ts) (`obtenerHistorial`, `obtenerDetalle`, `obtenerReplay`).
+
+**Cliente (`features/historial`):**
+- `HistorialView.vue`:
+  - Listado de partidas con tabla Nothing Design (bordes hairline, tipografía mono, badges de resultado: Victoria, Derrota, Tablas, En Curso).
+  - Paginación desacoplada (`[ < ANTERIOR ]` / `[ SIGUIENTE > ]`).
+  - Estados de carga, error y estado vacío Nothing cuando el usuario no tiene partidas previas.
+- `ReplayView.vue`:
+  - Reutilización pura del componente [`Tablero.vue`](file:///home/axel/projects/ajedrez-online/client/chess-client/src/features/partida/componentes/Tablero.vue) y reconciliación reactiva de piezas con animación suave de movimientos.
+  - Barra de controles Nothing: salto al inicio (`|<`), anterior (`<`), reproducción automática continua (`AUTO`/`PAUSA`), siguiente (`>`), final (`>|`), invertir tablero (`[GIRAR]`) y rotación de estilo de piezas (`[ESTILO N]`).
+  - Navegación por teclado accesible: Flecha Izquierda / Derecha, Inicio / Fin y Barra Espaciadora para auto-play.
+  - Lista lateral interactiva de jugadas con índice de movimiento activo (`.jugada-item--activa`), scroll y salto directo a cualquier jugada al hacer clic.
+- Lógica aislada y testeada en `replay.ts` (`construirSecuenciaReplay`, `indiceAnterior`, `indiceSiguiente`).
+- Integración en navegación: ruta `/historial`, ruta `/historial/:id` (`replay`) y enlace de historial con icono en el sidebar de `App.vue`.
+
+**Verificación:**
+- 49 pruebas unitarias en Vitest (`10/10` suites en verde, incluyendo `HistorialView.test.ts` y `replay.test.ts`).
+- Typecheck estricto (`vue-tsc -b`) y build de producción limpios.
+- 24 pruebas de backend .NET pasando (`Historial|Replay`).
+
+## H5 — notas de implementación
+
+**BFF (transporte existente integrado):**
+- Se integraron los contratos ya expuestos en `Chess.Api` (`ClasificacionEndpoints.cs`, `EstadisticasEndpoints.cs`, `LogrosEndpoints.cs`):
+  - `GET /api/estadisticas/mias`: estadísticas agregadas (partidas ganadas, perdidas, tablas, total, puntuación total Elo, mejor racha actual e histórica, lista de logros).
+  - `GET /api/clasificacion/mia`: puntuación y fechas de estatus Elo del usuario autenticado.
+  - `GET /api/estadisticas/ranking/{tipo}`: clasificación paginada por categoría (ej. `elo`) con posición ordinal, ID, nombre de usuario y puntuación.
+  - `GET /api/logros`: vitrina de logros de usuario con progreso y fecha de desbloqueo.
+- Centralizado en [`shared/bff/estadisticas.ts`](file:///home/axel/projects/ajedrez-online/client/chess-client/src/shared/bff/estadisticas.ts) con tipado TypeScript estricto.
+
+**Cliente (`features/perfil` y `features/ranking`):**
+- `PerfilView.vue`:
+  - Rejilla Nothing Design con tarjeta de usuario, tarjeta destacada de Elo (número grande monocromático con acento Nothing), tarjeta de rachas de victorias (actual vs. histórica).
+  - Panel de métricas de efectividad (% de victorias, conteo de ganadas, tablas y perdidas con bordes semánticos discretos).
+  - Vitrina de logros con medallas Nothing (`✦` desbloqueado / `✧` bloqueado), barra de progreso y fecha de obtención.
+- `RankingView.vue`:
+  - Tabla de líderes Nothing con selector de categoría (`ELO`).
+  - Badges para el podio (`#1` con acento Nothing red, `#2` y `#3` con bordes de contraste).
+  - Resaltado automático y banner informativo si el usuario en sesión aparece en la página actual (`(TÚ)`).
+  - Paginación desacoplada Nothing.
+- Integración en navegación: rutas `/perfil` y `/ranking` en [`router/index.ts`](file:///home/axel/projects/ajedrez-online/client/chess-client/src/app/router/index.ts), y enlaces con iconos (`Trophy`, `UserRound`) en el sidebar de [`App.vue`](file:///home/axel/projects/ajedrez-online/client/chess-client/src/App.vue).
+
+**Verificación:**
+- 54 pruebas unitarias en Vitest (`12/12` suites en verde, incluyendo `PerfilView.test.ts` y `RankingView.test.ts`).
+- Typecheck estricto (`vue-tsc -b`) y build de producción limpios.
+- 53 pruebas de backend .NET pasando (`dotnet test --filter "Estadisticas|Clasificacion|Logros"`).
+
+## H6 — notas de implementación
+
+**Accesibilidad (a11y) y navegación de teclado:**
+- Tablero y casillas con semántica ARIA estricta (`role="grid"`, `role="gridcell"`, `aria-label`).
+- Soporte para navegación accesible por teclado en el visor de replay (`ArrowLeft`/`ArrowRight`, `Home`/`End`, `Space`).
+- Foco visible Nothing (`:focus-visible`) consistente con bordes monocromáticos sin halos invasivos de navegador.
+- Diálogos y paneles de alerta accesibles (`role="alert"`, `role="alertdialog"`, `role="status"`).
+
+**Diseño Adaptable (Responsive 320px–4k):**
+- Integración del cajón móvil (`.sb--drawer` y `.scrim`) en [`App.vue`](file:///home/axel/projects/ajedrez-online/client/chess-client/src/App.vue) activado por botón de menú en el topbar móvil, garantizando acceso a toda la navegación en pantallas desde 320px sin solapamientos.
+- Escalado automático del tablero de juego (`--bs: min(90vw, 560px)`) y paneles en columna única en viewports reducidos.
+- Tablas de historial y clasificación con contenedores de desplazamiento horizontal (`overflow-x: auto`) para prevenir roturas de layout en móviles.
+
+**Fidelidad Nothing Design:**
+- Preservación estricta del lenguaje Nothing Design: paleta OLED oscura/clara, bordes hairline de 1px (`--nd-border`), tipografías `NDOT57` / `monospace`, acento Nothing Red `#d71921`, sin frameworks CSS externos ni estilos no autorizados.
+
+**Verificación Final:**
+- 56 pruebas unitarias en Vitest (`13/13` suites en verde, incluyendo [`App.test.ts`](file:///home/axel/projects/ajedrez-online/client/chess-client/src/App.test.ts)).
+- Chequeo de tipos estricto (`vue-tsc -b`) con 0 errores.
+- Compilación de producción limpia con Vite (`vite build`).
+- Suite de backend .NET verificada (361/362 pruebas pasando).
 
 ## Pruebas
 

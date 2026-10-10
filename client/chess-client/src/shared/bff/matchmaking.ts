@@ -59,20 +59,20 @@ export interface ParametrosSolicitud {
 }
 
 export function obtenerCatalogos(signal?: AbortSignal): Promise<CatalogosMatchmaking> {
-  return apiFetch<CatalogosMatchmaking>('/api/matchmaking/catalogos', { signal })
+  return apiFetch<CatalogosMatchmaking>('/matchmaking/catalogos', { signal })
 }
 
 export function solicitarEmparejamiento(
   parametros: ParametrosSolicitud,
 ): Promise<RespuestaSolicitud> {
-  return apiFetch<RespuestaSolicitud>('/api/matchmaking/request', {
+  return apiFetch<RespuestaSolicitud>('/matchmaking/request', {
     method: 'POST',
     body: parametros,
   })
 }
 
 export function cancelarSolicitud(idSolicitud: number): Promise<void> {
-  return apiFetch<void>('/api/matchmaking/cancel', {
+  return apiFetch<void>('/matchmaking/cancel', {
     method: 'POST',
     body: { idSolicitud },
   })
@@ -86,7 +86,7 @@ export function cancelarSolicitud(idSolicitud: number): Promise<void> {
 export async function consultarMiSolicitud(signal?: AbortSignal): Promise<SolicitudEstado | null> {
   try {
     const respuesta = await apiFetch<{ solicitud: SolicitudEstado }>(
-      '/api/matchmaking/status',
+      '/matchmaking/status',
       { signal },
     )
     return respuesta.solicitud

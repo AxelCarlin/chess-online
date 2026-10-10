@@ -1,6 +1,7 @@
 using Chess.Application.Abstractions;
 using Chess.Application.CasosDeUso.Partidas;
 using Chess.Application.Catalogos;
+using Chess.Application.Contracts;
 using Chess.Domain;
 using Chess.Tests.Application.Fakes;
 
@@ -27,6 +28,11 @@ public class ObtenerEstadoPartidaTests
         Assert.Equal(Color.White, resultado.Value.ColorDelUsuario);
         Assert.Equal(Color.White, resultado.Value.Turno);
         Assert.Equal(Fen.Initial, resultado.Value.Fen);
+        // El motor publica las jugadas legales (UCI) para que el cliente pinte
+        // destinos sin calcular reglas.
+        Assert.Equal(20, resultado.Value.MovimientosLegales.Count);
+        Assert.Contains("e2e4", resultado.Value.MovimientosLegales);
+        Assert.DoesNotContain("e2e5", resultado.Value.MovimientosLegales);
     }
 
     [Fact]
@@ -44,6 +50,23 @@ public class ObtenerEstadoPartidaTests
         Assert.True(resultado.IsSuccess);
         Assert.Equal(DespuesE4, resultado.Value!.Fen);
         Assert.Equal(Color.Black, resultado.Value.Turno);
+        Assert.Contains("e7e5", resultado.Value.MovimientosLegales);
+    }
+
+    [Fact]
+    public void Desde_tablero_expone_promociones_en_uci()
+    {
+        // Peón blanco en a7 con rey negro en e8: las cuatro promociones son
+        // legales y se publican con sufijo UCI.
+        var tablero = Game.FromFen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
+
+        var estado = PartidaEstadoDto.DesdeTablero(
+            tablero, 1, "CODIGO1", EstadoPartida.EnCurso, null, null, Color.White);
+
+        Assert.Contains("a7a8q", estado.MovimientosLegales);
+        Assert.Contains("a7a8r", estado.MovimientosLegales);
+        Assert.Contains("a7a8b", estado.MovimientosLegales);
+        Assert.Contains("a7a8n", estado.MovimientosLegales);
     }
 
     [Fact]
