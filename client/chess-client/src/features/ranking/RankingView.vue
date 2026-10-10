@@ -38,10 +38,6 @@ watch(pagina, (nueva) => {
   }
 })
 
-watch(categoria, () => {
-  void cargar(1)
-})
-
 function esUsuarioActual(item: ItemRanking): boolean {
   return (
     item.idUsuario === sesion.usuario?.id ||
@@ -49,322 +45,451 @@ function esUsuarioActual(item: ItemRanking): boolean {
   )
 }
 
+function monograma(nombre: string): string {
+  const n = nombre.trim()
+  return n.slice(0, 2).toUpperCase() || '?'
+}
 
+const BASE_ELO = 1000
 
-const maxPuntuacion = computed(() => {
-  return datos.value?.items.length ? Math.max(...datos.value.items.map(i => i.puntuacion)) : 1000
+const topElo = computed(() => {
+  if (!datos.value?.items.length) return BASE_ELO
+  return datos.value.items[0].puntuacion
 })
 
 function calcularSegmentos(puntuacion: number): number {
-  return Math.max(1, Math.ceil((puntuacion / maxPuntuacion.value) * 20))
+  const max = Math.max(1, topElo.value - BASE_ELO)
+  const diff = Math.max(0, puntuacion - BASE_ELO)
+  return Math.max(0, Math.min(20, Math.round((diff / max) * 20)))
 }
-
 </script>
 
 <template>
-  <div class="ranking-view">
-    <div class="page-title-box">
-      <div class="page-tag">{{ t('ranking.etiqueta') }}</div>
-      <h1 class="page-title doto-title">{{ t('ranking.titulo').toUpperCase() }}</h1>
-    </div>
+  <main class="ranking-main">
+    <h1 class="ranking-h1">{{ t('ranking.titulo') }}</h1>
 
-    <!-- Barra de selección de categoría -->
-        <div class="ranking-filtros mono text-t3 text-sm" style="margin-bottom: var(--nd-space-2);">
-      {{ t('ranking.orden') }}: <span class="font-bold text-t1">ELO</span>
-    </div>
-
-    
-
+    <!-- Estado: cargando -->
     <div v-if="cargando" class="panel-alerta" role="status">
       <span class="status-dot status-dot--acento" />
-      <p class="label">{{ t('ranking.cargando') }}</p>
+      <p class="lbl">{{ t('ranking.cargando') }}</p>
     </div>
 
+    <!-- Estado: error -->
     <div v-else-if="error" class="panel-alerta panel-alerta--error" role="alert">
       <span class="status-dot status-dot--error" />
-      <p class="label">{{ error }}</p>
-      <button class="btn btn--fantasma" type="button" @click="cargar(pagina)">
+      <p class="lbl">{{ error }}</p>
+      <button class="pb" type="button" @click="cargar(pagina)">
         {{ t('ui.reintentar') }}
       </button>
     </div>
 
-    <div v-else-if="!datos?.items.length" class="ranking-vacio mono text-muted">
-      {{ t('ranking.sinRegistros') }}
-    </div>
+    <template v-else-if="datos">
+      <!-- Encabezado de sección -->
+      <div class="sh">
+        <h2 class="mono">
+          {{ datos.total }} {{ datos.total === 1 ? 'jugador' : 'jugadores' }}
+        </h2>
+        <span class="lbl">{{ t('ranking.orden') }}: ELO</span>
+      </div>
 
-    <div v-else class="ranking-contenido">
-      <div class="tabla-contenedor">
-        <table class="tabla-nothing" aria-label="Tabla de clasificación">
+      <!-- Estado: sin registros -->
+      <div v-if="!datos.items.length" class="box empty">
+        <b class="lbl text-t1">[SIN JUGADORES]</b>
+        <p class="sub" style="margin-top: 8px">{{ t('ranking.sinRegistros') }}</p>
+      </div>
+
+      <!-- Tabla de clasificación -->
+      <div v-else class="box">
+        <table aria-label="Tabla de clasificación">
           <thead>
             <tr>
-              <th class="col-pos">{{ t('ranking.posicion') }}</th>
-              <th>{{ t('ranking.jugador') }}</th>
-              <th class="text-right">{{ t('ranking.puntuacion') }}</th>
+              <th scope="col">{{ t('ranking.posicion') }}</th>
+              <th scope="col">{{ t('ranking.jugador') }}</th>
+              <th scope="col" class="hb">Distancia al líder</th>
+              <th scope="col" class="text-right">{{ t('ranking.puntuacion') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr
               v-for="item in datos.items"
               :key="item.idUsuario"
-              class="fila-jugador"
-              :class="{ 'fila-jugador--propia': esUsuarioActual(item) }"
+              :class="{ me: esUsuarioActual(item) }"
             >
-              <td class="mono font-bold col-pos">
-                <span v-if="item.posicion === 1" class="pos-badge pos-badge--1">#1</span>
-                <span v-else-if="item.posicion === 2" class="pos-badge pos-badge--2">#2</span>
-                <span v-else-if="item.posicion === 3" class="pos-badge pos-badge--3">#3</span>
-                <span v-else class="text-muted">#{{ item.posicion }}</span>
-              </td>
+              <!-- Puesto -->
               <td>
-                <span class="mono text-t3">{{ item.nombreUsuario }}</span>
-                <span v-if="esUsuarioActual(item)" class="badge-tu mono text-xs"> (TÚ)</span>
+                <span
+                  class="rk mono"
+                  :class="{ f: item.posicion === 1 }"
+                >
+                  #{{ item.posicion }}
+                </span>
               </td>
-                            <td class="text-right mono font-bold elo-celda">
-                <div>{{ item.puntuacion }}</div>
-                <div class="mbar" aria-hidden="true" style="justify-content: flex-end; width: 80px; margin-left: auto;">
-                  <i v-for="n in 20" :key="n" :class="{ on: n <= calcularSegmentos(item.puntuacion) }" />
+
+              <!-- Jugador -->
+              <td>
+                <div class="pl">
+                  <span class="mg mono">{{ monograma(item.nombreUsuario) }}</span>
+                  <b class="mono">{{ item.nombreUsuario }}</b>
+                  <small v-if="esUsuarioActual(item)" class="mono">(TÚ)</small>
                 </div>
+              </td>
+
+              <!-- Distancia al líder (segmentos) -->
+              <td class="hb">
+                <div
+                  class="bar"
+                  role="img"
+                  :aria-label="`${calcularSegmentos(item.puntuacion)} de 20 segmentos`"
+                >
+                  <i
+                    v-for="k in 20"
+                    :key="k"
+                    :class="{ on: k <= calcularSegmentos(item.puntuacion) }"
+                  />
+                </div>
+              </td>
+
+              <!-- ELO -->
+              <td class="elo text-right mono">
+                {{ item.puntuacion }}
               </td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <div v-if="(datos?.totalPaginas || 1) > 1" class="paginacion mono">
+      <!-- Paginador -->
+      <div v-if="datos.totalPaginas > 1" class="pager">
         <button
-          class="btn btn--pill"
+          class="pb"
           type="button"
           :disabled="pagina <= 1"
+          :aria-label="t('historial.anterior')"
           @click="pagina--"
         >
-          [ < ]
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 6l-6 6 6 6" />
+          </svg>
+          <span class="tx">{{ t('historial.anterior') }}</span>
         </button>
 
-        <span class="paginacion__info">
-          {{ t('ranking.pagina', { actual: pagina, total: datos.totalPaginas || 1 }) }}
+        <span class="lbl">
+          {{ t('ranking.pagina', { actual: pagina, total: datos.totalPaginas }) }}
         </span>
 
         <button
-          class="btn btn--pill"
+          class="pb"
           type="button"
-          :disabled="pagina >= (datos.totalPaginas || 1)"
+          :disabled="pagina >= datos.totalPaginas"
+          :aria-label="t('historial.siguiente')"
           @click="pagina++"
         >
-          [ > ]
+          <span class="tx">{{ t('historial.siguiente') }}</span>
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 6l6 6-6 6" />
+          </svg>
         </button>
       </div>
-    </div>
-  </div>
+
+      <!-- Nota de pie -->
+      <p class="lbl foot hb">Barra: distancia al líder, desde 1000 ELO</p>
+    </template>
+  </main>
 </template>
 
 <style scoped>
-
-.doto-title {
-  font-family: var(--nd-font-dot);
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.ranking-view {
+/* ── Layout ───────────────────────────────────────────────── */
+.ranking-main {
+  width: 100%;
+  max-width: 992px;
+  padding: 40px 32px 64px;
   display: flex;
   flex-direction: column;
-  gap: var(--nd-space-5);
-  max-width: 600px;
-  margin: 0 auto;
-  padding: var(--nd-space-5);
-  width: 100%;
 }
 
-.page-title-box {
-  margin-bottom: var(--nd-space-3);
-}
-
-.ranking-categorias {
-  display: flex;
-  justify-content: flex-start;
-}
-
-.seg {
-  display: inline-flex;
-  padding: 4px;
-  background: transparent;
-  border: 1px solid var(--bd);
-  border-radius: 999px;
-}
-.seg-btn {
-  background: transparent;
-  border: none;
-  color: var(--t2);
-  padding: 6px 16px;
-  border-radius: 999px;
-  font-family: var(--nd-font-mono);
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-.seg-btn:hover {
+.ranking-h1 {
+  font: 800 clamp(28px, 4vw, 40px) / 1.1 'Doto', monospace;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  margin-bottom: 32px;
   color: var(--t1);
 }
-.seg-btn--on {
-  background: var(--t1);
-  color: var(--bg);
-}
 
-.tabla-contenedor {
-  border: 1px solid var(--bd);
-  background: transparent;
-  overflow-x: auto;
-  border-radius: 16px;
-}
-
-.tabla-nothing {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-}
-
-.tabla-nothing th {
-  padding: var(--nd-space-4) var(--nd-space-4);
-  font-family: var(--nd-font-mono);
-  font-size: 11px;
-  font-weight: 400;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--t3);
+/* ── Encabezado de sección ────────────────────────────────── */
+.sh {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
   border-bottom: 1px solid var(--bd);
 }
 
-.tabla-nothing td {
-  padding: var(--nd-space-4) var(--nd-space-4);
-  border-bottom: 1px solid var(--bd2);
-  font-size: 13px;
-  height: 48px;
+.sh h2 {
+  font: 700 12px 'Space Mono', monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t1);
+  margin: 0;
 }
 
-.fila-jugador {
-  transition: background 0.1s;
-}
-
-.fila-jugador:hover {
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.fila-jugador--propia {
-  background: var(--t1);
-  color: var(--bg);
-}
-
-.fila-jugador--propia .text-t2 {
-  color: var(--bg);
-}
-
-.fila-jugador--propia .pos-badge {
-  border-color: var(--bg);
-  color: var(--bg);
-}
-
-.fila-jugador--propia .elo-celda {
-  color: var(--bg);
-}
-
-.fila-jugador--propia .mbar i {
-  background: rgba(0, 0, 0, 0.2);
-}
-
-.fila-jugador--propia .mbar i.on {
+/* ── Contenedor Tabla ─────────────────────────────────────── */
+.box {
+  border: 1px solid var(--bd);
+  border-radius: 16px;
+  padding: 8px;
   background: var(--bg);
 }
 
-.col-pos {
-  width: 70px;
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 4px;
 }
 
-.pos-badge {
-  display: inline-block;
-  padding: 2px 8px;
-  font-size: 12px;
-  border-radius: 4px;
+th {
+  text-align: left;
+  font: 400 11px 'Space Mono', monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t3);
+  padding: 12px 12px 8px;
 }
 
-.pos-badge--1 {
-  background: var(--t1);
-  color: var(--bg);
-  font-weight: 700;
-}
-
-.fila-jugador--propia .pos-badge--1 {
-  background: var(--bg);
+td {
+  height: 64px;
+  padding: 0 12px;
+  font: 400 13px 'Space Grotesk', sans-serif;
   color: var(--t1);
+  transition: background 0.2s var(--fl);
+  vertical-align: middle;
 }
 
-.pos-badge--2 {
-  border: 1px solid var(--t1);
-  color: var(--t1);
+td:first-child,
+th:first-child {
+  padding-left: 16px;
 }
 
-.pos-badge--3 {
-  border: 1px solid var(--t2);
-  color: var(--t2);
+td:last-child,
+th:last-child {
+  padding-right: 16px;
+  text-align: right;
 }
 
-.badge-tu {
-  margin-left: 6px;
-  font-weight: 700;
+td:first-child {
+  border-radius: 12px 0 0 12px;
 }
 
-.elo-celda {
-  font-size: 14px;
-  color: var(--t1);
+td:last-child {
+  border-radius: 0 12px 12px 0;
 }
 
-.text-t2 {
-  color: var(--t2);
-}
-
-.mbar {
-  display: flex;
-  gap: 2px;
-  height: 6px;
-  margin-top: 6px;
-}
-
-.mbar i {
-  flex: 1;
+tbody tr:hover td {
   background: var(--bd);
 }
 
-.mbar i.on {
+/* Fila del usuario actual (Invertida) */
+tr.me td,
+tr.me:hover td {
   background: var(--t1);
+  color: var(--bg);
 }
 
-.paginacion {
+/* ── Badge de Puesto (.rk) ────────────────────────────────── */
+.rk {
+  display: inline-grid;
+  place-items: center;
+  min-width: 40px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font: 700 11px 'Space Mono', monospace;
+  letter-spacing: 0.04em;
+  box-shadow: inset 0 0 0 1px var(--bd2);
+}
+
+.rk.f {
+  background: var(--t1);
+  color: var(--bg);
+  box-shadow: none;
+}
+
+tr.me .rk {
+  box-shadow: inset 0 0 0 1px var(--bg);
+}
+
+tr.me .rk.f {
+  background: var(--bg);
+  color: var(--t1);
+  box-shadow: none;
+}
+
+/* ── Bloque Jugador ───────────────────────────────────────── */
+.pl {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--nd-space-4);
-  padding: var(--nd-space-4) 0;
+  gap: 12px;
 }
 
-.paginacion__info {
-  font-size: 12px;
-  color: var(--t3);
+.pl .mg {
+  width: 28px;
+  height: 28px;
+  border: 1px solid currentColor;
+  display: grid;
+  place-items: center;
+  font: 800 13px 'Doto', monospace;
+  flex: none;
 }
 
-.btn--pill {
+.pl b {
+  font: 700 12px 'Space Mono', monospace;
+  letter-spacing: 0.08em;
+}
+
+.pl small {
+  font: 400 11px 'Space Mono', monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+/* ── Barra de Distancia ───────────────────────────────────── */
+.bar {
+  display: flex;
+  gap: 3px;
+  height: 10px;
+  width: 160px;
+}
+
+.bar i {
+  flex: 1;
+  background: var(--bd2);
+  opacity: 0.45;
+}
+
+.bar i.on {
+  background: currentColor;
+  opacity: 1;
+}
+
+tr.me .bar i {
+  background: var(--bg);
+  opacity: 0.25;
+}
+
+tr.me .bar i.on {
+  opacity: 1;
+}
+
+/* ── Valor ELO ────────────────────────────────────────────── */
+.elo {
+  font: 700 16px 'Space Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Botones Píldora (.pb) ─────────────────────────────────── */
+.pb {
+  font: 700 11px 'Space Mono', monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  height: 40px;
+  padding: 0 16px;
   border-radius: 999px;
-  padding: 8px 16px;
-  border: 1px solid var(--bd);
+  border: 1px solid var(--bd2);
   background: transparent;
   color: var(--t1);
   cursor: pointer;
-  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: background 0.2s var(--fl), color 0.2s var(--fl);
 }
-.btn--pill:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+
+.pb:hover:not(:disabled) {
+  background: var(--t1);
+  color: var(--bg);
 }
-.btn--pill:hover:not(:disabled) {
-  border-color: var(--t1);
+
+.pb:focus-visible {
+  outline: 2px solid var(--t1);
+  outline-offset: 2px;
+}
+
+.pb:disabled {
+  color: var(--t3);
+  border-color: var(--bd);
+  cursor: default;
+}
+
+svg.i {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+/* ── Paginador ────────────────────────────────────────────── */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+}
+
+.foot {
+  margin-top: 16px;
+}
+
+/* ── Estado Vacío ─────────────────────────────────────────── */
+.empty {
+  padding: 64px 20px;
+  text-align: center;
+}
+
+.lbl {
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t3);
+}
+
+.sub {
+  font: 400 13px 'Space Grotesk', sans-serif;
+  color: var(--t2);
+}
+
+.mono {
+  font-family: 'Space Mono', monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.text-right {
+  text-align: right;
+}
+
+.text-t1 {
+  color: var(--t1);
+}
+
+/* ── Responsive ───────────────────────────────────────────── */
+@media (max-width: 760px) {
+  .ranking-main {
+    padding: 24px 20px 48px;
+  }
+
+  .hb {
+    display: none;
+  }
+
+  .pb .tx {
+    display: none;
+  }
 }
 </style>
