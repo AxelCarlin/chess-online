@@ -190,3 +190,57 @@ falla pidiendo actualizar su fixture: nunca da un falso verde.
 - **Build:** 0 errores; 2 warnings preexistentes (`PartidaRepository`, ajenos).
 - **Tests:** 318 → **321/321** en verde.
 - **Sin cambios de tablas ni columnas.**
+
+## 9. Ronda T - coherencia de autenticación
+
+La Ronda S cerró las brechas del subsistema de logros/estadísticas; quedaba una
+brecha transversal señalada desde la Ronda R: el JWT es autocontenido y solo se
+valida por firma/emisor/audiencia/vigencia, de modo que una cuenta borrada o
+desactivada seguía operando hasta 60 minutos, y el login tampoco miraba el estado.
+
+### 9.1 Decisiones
+
+| # | Decisión | Elección y razón |
+|---|---|---|
+| T-a | Dónde revalidar | `JwtBearerEvents.OnTokenValidated`: produce 401 con `context.Fail`, cubre la API **y** el handshake de SignalR, y no obliga a recordar una policy en cada grupo. |
+| T-b | Qué cuenta como "activa" | `Estatus == 1` **y** `IdEstadoUsuario == 1` (Activo). El primero es soft-delete; el segundo, el estado funcional (1=Activo, 2=Inactivo). |
+| T-c | Login | Rechaza cuentas no activas con el **mismo** 401 genérico (no filtra si el correo existe). |
+| T-d | Revocación dirigida (security stamp / token version) | Fuera de alcance: exigiría columna + migración. La revalidación por petición la hace innecesaria (YAGNI). |
+| T-e | Test 404 de R2 | Pasa a **401**: con revalidación, el token inválido se corta antes de llegar al caso de uso. La rama 404 sigue cubierta por el test de caso de uso (`EstadisticasNoEncontradas`). |
+
+### 9.2 Tareas y resultado
+
+| # | Tarea | Resultado |
+|---|---|---|
+| T1 | Revalidación por petición | `IUsuarioRepository.EstaActivoAsync` (lookup por PK) + `OnTokenValidated`: un usuario borrado/inactivo deja de valer aunque el token siga vigente. |
+| T2 | Login rechaza cuentas no activas | `UsuarioDatos` gana `Estatus` (opcional, aditivo); `IniciarSesion` rechaza `Estatus != 1` o `IdEstadoUsuario != Activo`. |
+| T3 | Tests | API (token con cuenta desactivada → 401), login inactiva/borrada → 401 genérico, infra `EstaActivoAsync` (activa/inactiva/soft-deleted/inexistente) y negotiate de SignalR con cuenta inactiva → 401. |
+| T4 | Documentación y cierre | Esta sección y notas en `fase9`/`fase18`. |
+
+### 9.3 Control negativo
+
+Neutralizando `EstaActivoAsync` (`Task.FromResult(true)`), los tests de
+revalidación (`Endpoint_protegido_con_cuenta_desactivada`,
+`Negotiate_con_cuenta_inactiva`) fallan; los de login no, pues prueban el otro
+mecanismo. El archivo se restaura (`git checkout`) y la suite vuelve a verde.
+
+### 9.4 Límites conocidos (fuera de alcance)
+
+- **Conexiones SignalR ya establecidas**: `OnTokenValidated` actúa solo en el
+  handshake; una sesión viva continúa hasta cerrarse.
+- **Revocación dirigida** (p. ej. al cambiar contraseña) y **refresh tokens**.
+- **Caché** de la comprobación: un lookup por PK y petición es trivial a esta
+  escala; si crece la carga, cachear con TTL corto.
+
+### 9.5 Estado de ejecución
+
+| Tarea | Commit | Verificación |
+|---|---|---|
+| T1 · Revalidación por petición | `1b357e2` | `/mias` con usuario borrado: 404 → 401. |
+| T2 · Login rechaza cuentas no activas | `c79ea18` | Inactiva/soft-deleted → 401 genérico. |
+| T3 · Tests | `c75678b` | 321 → **326/326**; control negativo 2/2. |
+| T4 · Documentación | este commit | — |
+
+- **Build:** 0 errores; 2 warnings preexistentes (`PartidaRepository`, ajenos).
+- **Tests:** 321 → **326/326** en verde.
+- **Sin cambios de tablas ni columnas.**

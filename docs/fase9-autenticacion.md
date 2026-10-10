@@ -109,6 +109,10 @@ fase modifique el esquema PostgreSQL para favorecer JWT.
   (issuer, audience, lifetime, signing key).
 - Secreto fuera del código fuente (config de ASP.NET Core; dev explícito).
 - Login inválido → 401 genérico idéntico en ambos casos.
+- Revalidación del estado de la cuenta en cada petición autenticada
+  (`JwtBearerEvents.OnTokenValidated`, Ronda T): un usuario borrado o inactivo
+  deja de valer aunque su token siga vigente; el login también rechaza cuentas
+  no activas (`Estatus == 0` o `IdEstadoUsuario == 2`).
 - `/me` protegido; identidad del token, no del body/query.
 - Sin refresh tokens: el diseño actual no lo requiere (véase 9.6).
 
@@ -134,5 +138,8 @@ BD limpia tras la verificación (solo usuario sistema).
   (`ICurrentUser` será la fuente de identidad también en tiempo real).
 - Matchmaking en tiempo real (sin solicitudes previas) fuera de esta fase.
 - Si más adelante se necesita revocación/auditoría de sesiones, usar
-  `SesionUsuario` con su esquema actual (9.6).
+  `SesionUsuario` con su esquema actual (9.6). La revalidación de estado por
+  petición (Ronda T) ya cubre el borrado/desactivación; queda pendiente la
+  revocación dirigida (p. ej. invalidar al cambiar contraseña) y cerrar
+  conexiones SignalR ya establecidas.
 - Frontend/tablero siguen pendientes.

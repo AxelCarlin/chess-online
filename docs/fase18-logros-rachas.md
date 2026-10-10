@@ -235,15 +235,22 @@ Tras el cierre se ejecutó un plan de mejora
 
 Después se ejecutó la **Ronda R** (§7 de `plan-mejoras-16-18.md`): control
 negativo del test de concurrencia (20/20 fallos con la implementación antigua),
-2 tests HTTP de `/api/estadisticas/mias` (404 y logros anidados) y limpieza de
-contrato (se retiran `VerificarLogroAsync` y `EstaActivo`). Commits `126b825`
-(R2) y `6a7b213` (R3); suite final **318/318**.
+2 tests HTTP de `/api/estadisticas/mias` (estado y logros anidados; el de usuario
+eliminado pasará luego a **401** en la Ronda T) y limpieza de contrato (se retiran
+`VerificarLogroAsync` y `EstaActivo`). Commits `126b825` (R2) y `6a7b213` (R3);
+suite final **318/318**.
 
 Después, la **Ronda S** (§8 de `plan-mejoras-16-18.md`) endureció el test de
 concurrencia (semántica + 8 tareas), hizo reproducible el control negativo
 (`tools/quality/control_negativo_concurrencia.py`) e incorporó un snapshot del
 contrato de propiedades de `LogroDatos`/`/mias` (commits `f1f64d5`, `0f9c580`,
 `fc21f96`); suite final **321/321**.
+
+Finalmente, la **Ronda T** (§9 de `plan-mejoras-16-18.md`) añadió la revalidación
+del estado de la cuenta en cada petición autenticada (`OnTokenValidated`): el test
+de usuario eliminado de R2 pasa de 404 a **401** y el login rechaza cuentas
+inactivas o borradas (commits `1b357e2`, `c79ea18`, `c75678b`); suite final
+**326/326**.
 
 ## Verificación
 
@@ -252,5 +259,5 @@ contrato de propiedades de `LogroDatos`/`/mias` (commits `f1f64d5`, `0f9c580`,
 - Seeds aplicados a la base viva; SQL normalizado actualizado; índice único
   aplicado. `tools/phase5/verify_seed.py` refleja los nuevos conteos
   (`TipoRacha = 1`, `TipoLogro = 3`, `Logro = 6`).
-- Tras las mejoras post-cierre (§14): build 0 errores y **321/321** tests verdes;
+- Tras las mejoras post-cierre (§14): build 0 errores y **326/326** tests verdes;
   `verify_seed.py --permitir-datos-ejecucion` pasa sobre la base de desarrollo.

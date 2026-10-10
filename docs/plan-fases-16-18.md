@@ -261,4 +261,9 @@ reproducible el control negativo (`tools/quality/control_negativo_concurrencia.p
 y fijó el contrato de propiedades de logros/estadísticas con un snapshot
 (commits `f1f64d5`, `0f9c580`, `fc21f96`; §8 de `plan-mejoras-16-18.md`).
 
-Sin cambios de esquema. Suite final: **321/321** verde.
+Una **Ronda T** cerró la brecha transversal de autenticación: revalida el estado
+de la cuenta en cada petición (`OnTokenValidated`, también en el handshake de
+SignalR) y el login rechaza cuentas inactivas o borradas (commits `1b357e2`,
+`c79ea18`, `c75678b`; §9 de `plan-mejoras-16-18.md`).
+
+Sin cambios de esquema. Suite final: **326/326** verde.
