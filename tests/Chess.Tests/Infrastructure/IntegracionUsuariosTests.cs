@@ -120,4 +120,78 @@ public class IntegracionUsuariosTests
         Assert.True(resultado.IsFailure);
         Assert.Equal(ErrorCode.CredencialesInvalidas, resultado.Error!.Value.Code);
     }
+
+    [Fact]
+    public async Task Login_de_cuenta_desactivada_o_borrada_es_credencial_invalida()
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var usuarios = scope.ServiceProvider.GetRequiredService<IUsuarioRepository>();
+        var hasher = scope.ServiceProvider.GetRequiredService<IContrasenaHasher>();
+
+        var correo = $"it-{PruebasDatos.SufijoUnico()}@correo.dev";
+        var id = 0;
+        try
+        {
+            var registro = new RegistrarUsuario(usuarios, hasher);
+            var alta = await registro.EjecutarAsync(new RegistrarUsuarioCommand("Ana", correo, "clave-#Segura1"));
+            Assert.True(alta.IsSuccess);
+            id = alta.Value!.Id;
+
+            var login = new IniciarSesion(usuarios, hasher);
+
+            // Activa: inicia sesión.
+            Assert.True((await login.EjecutarAsync(new IniciarSesionCommand(correo, "clave-#Segura1"))).IsSuccess);
+
+            // Inactiva (IdEstadoUsuario = 2): se rechaza con el error genérico.
+            await db.Usuarios.Where(u => u.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.IdEstadoUsuario, 2));
+            var inactiva = await login.EjecutarAsync(new IniciarSesionCommand(correo, "clave-#Segura1"));
+            Assert.True(inactiva.IsFailure);
+            Assert.Equal(ErrorCode.CredencialesInvalidas, inactiva.Error!.Value.Code);
+
+            // Reactivada pero soft-deleted (Estatus = 0): se rechaza igual.
+            await db.Usuarios.Where(u => u.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.IdEstadoUsuario, 1).SetProperty(u => u.Estatus, 0));
+            var borrada = await login.EjecutarAsync(new IniciarSesionCommand(correo, "clave-#Segura1"));
+            Assert.True(borrada.IsFailure);
+            Assert.Equal(ErrorCode.CredencialesInvalidas, borrada.Error!.Value.Code);
+        }
+        finally
+        {
+            await PruebasDatos.LimpiarAsync(db, idsUsuarios: [id]);
+        }
+    }
+
+    [Fact]
+    public async Task EstaActivoAsync_refleja_el_estado_de_la_cuenta()
+    {
+        using var scope = _fixture.CrearScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        var usuarios = scope.ServiceProvider.GetRequiredService<IUsuarioRepository>();
+
+        var id = await PruebasDatos.CrearUsuarioAsync(db, $"it-{PruebasDatos.SufijoUnico()}@correo.dev");
+        try
+        {
+            // Activa.
+            Assert.True(await usuarios.EstaActivoAsync(id));
+
+            // Inactiva (IdEstadoUsuario = 2).
+            await db.Usuarios.Where(u => u.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.IdEstadoUsuario, 2));
+            Assert.False(await usuarios.EstaActivoAsync(id));
+
+            // Reactivada pero soft-deleted (Estatus = 0).
+            await db.Usuarios.Where(u => u.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.IdEstadoUsuario, 1).SetProperty(u => u.Estatus, 0));
+            Assert.False(await usuarios.EstaActivoAsync(id));
+
+            // Inexistente.
+            Assert.False(await usuarios.EstaActivoAsync(int.MaxValue));
+        }
+        finally
+        {
+            await PruebasDatos.LimpiarAsync(db, idsUsuarios: [id]);
+        }
+    }
 }

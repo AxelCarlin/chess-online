@@ -200,6 +200,37 @@ public sealed class SignalRConexionTests : IClassFixture<ApiPruebaFactory>
     }
 
     [Fact]
+    public async Task Negotiate_con_cuenta_inactiva_devuelve_401()
+    {
+        var correo = CorreoUnico();
+        using var cliente = _fabrica.CreateClient();
+        try
+        {
+            var (id, token) = await RegistrarYAutenticarAsync(cliente, correo);
+
+            // La cuenta se desactiva después de emitir el token: la revalidación
+            // (Ronda T) corta también el handshake de SignalR, no solo la API REST.
+            using (var scope = _fabrica.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+                await db.Usuarios.Where(u => u.Id == id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(u => u.IdEstadoUsuario, 2));
+            }
+
+            cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            var respuesta = await cliente.PostAsync(
+                "/hubs/chess/negotiate?negotiateVersion=1",
+                new StringContent("[]", Encoding.UTF8, "application/json"));
+
+            Assert.Equal(HttpStatusCode.Unauthorized, respuesta.StatusCode);
+        }
+        finally
+        {
+            await LimpiarAsync(correos: [correo]);
+        }
+    }
+
+    [Fact]
     public async Task Negotiate_con_token_valido_devuelve_200_con_token_de_conexion()
     {
         var correo = CorreoUnico();

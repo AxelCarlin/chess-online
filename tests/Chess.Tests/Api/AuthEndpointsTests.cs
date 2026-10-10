@@ -208,6 +208,82 @@ public sealed class AuthEndpointsTests : IClassFixture<ApiPruebaFactory>
         }
     }
 
+    [Fact]
+    public async Task Login_de_cuenta_desactivada_devuelve_401_generico()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correo));
+            await DesactivarAsync(correo);
+
+            // Cuenta existente pero inactiva…
+            var inactiva = await cliente.PostAsJsonAsync("/api/auth/login",
+                new { correo, contrasena = "clave-#Segura1" });
+
+            // …y cuenta inexistente: mismo 401 y mismo cuerpo (Ronda T).
+            var inexistente = await cliente.PostAsJsonAsync("/api/auth/login",
+                new { correo = $"{PrefijoCorreos}{Guid.NewGuid():N}@correo.dev", contrasena = "clave-#Segura1" });
+
+            Assert.Equal(HttpStatusCode.Unauthorized, inactiva.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, inexistente.StatusCode);
+            Assert.Equal(await inexistente.Content.ReadAsStringAsync(), await inactiva.Content.ReadAsStringAsync());
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    [Fact]
+    public async Task Endpoint_protegido_con_cuenta_desactivada_devuelve_401()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            var token = await RegistrarYLoginAsync(cliente, correo);
+
+            // Activa: el endpoint responde.
+            Assert.Equal(HttpStatusCode.OK, (await ConTokenAsync(cliente, "/api/auth/me", token)).StatusCode);
+
+            // Desactivada después de emitir el token: se rechaza aunque el JWT
+            // siga vigente (revalidación por petición, Ronda T).
+            await DesactivarAsync(correo);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await ConTokenAsync(cliente, "/api/auth/me", token)).StatusCode);
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    private async Task DesactivarAsync(string correo)
+    {
+        using var scope = _fabrica.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        await db.Usuarios
+            .Where(u => u.Correo == correo)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.IdEstadoUsuario, 2));
+    }
+
+    private static async Task<string> RegistrarYLoginAsync(HttpClient cliente, string correo)
+    {
+        await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correo));
+        var login = await cliente.PostAsJsonAsync("/api/auth/login",
+            new { correo, contrasena = "clave-#Segura1" });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        return (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+    }
+
+    private static Task<HttpResponseMessage> ConTokenAsync(HttpClient cliente, string ruta, string token)
+    {
+        var peticion = new HttpRequestMessage(HttpMethod.Get, ruta);
+        peticion.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return cliente.SendAsync(peticion);
+    }
+
     private async Task LimpiarUsuariosAsync(params string[] correos)
     {
         using var scope = _fabrica.Services.CreateScope();
