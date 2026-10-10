@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
+import { ErrorBff } from '@/shared/bff/http'
 import { PartidaHub } from '@/shared/bff/partidaHub'
 import type {
   ColorPartida,
@@ -456,8 +457,18 @@ export const usePartidaStore = defineStore('partida', () => {
     forzando.value = true
     try {
       await forzarCierrePartida(id)
-    } catch {
-      aviso.value = { tipo: 'rechazo', codigo: null, mensaje: '' }
+      if (estado.value) {
+        estado.value = {
+          ...estado.value,
+          terminada: true,
+          estado: 'Finalizada',
+          resultado: 'Tablas',
+          motivoFinalizacion: 'Tablas',
+        }
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof ErrorBff ? err.message : ''
+      aviso.value = { tipo: 'rechazo', codigo: null, mensaje: msg }
     } finally {
       forzando.value = false
     }

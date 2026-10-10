@@ -16,6 +16,7 @@ public sealed record ForzarCierrePartidaCommand(int IdPartida);
 public sealed class ForzarCierrePartida
 {
     private readonly IPartidaRepository _partidas;
+    private readonly IEmparejamientoRepository? _emparejamiento;
     private readonly ICurrentUser _usuarioActual;
     private readonly ITransaccionBaseDatos? _transacciones;
     private readonly LiquidarPartidaFin? _liquidacion;
@@ -23,11 +24,13 @@ public sealed class ForzarCierrePartida
     public ForzarCierrePartida(
         IPartidaRepository partidas,
         ICurrentUser usuarioActual,
+        IEmparejamientoRepository? emparejamiento = null,
         ITransaccionBaseDatos? transacciones = null,
         LiquidarPartidaFin? liquidacion = null)
     {
         _partidas = partidas;
         _usuarioActual = usuarioActual;
+        _emparejamiento = emparejamiento;
         _transacciones = transacciones;
         _liquidacion = liquidacion;
     }
@@ -67,11 +70,25 @@ public sealed class ForzarCierrePartida
         }
 
         var participante = await _partidas.ObtenerParticipanteAsync(partida.Id, idUsuario.Value, ct).ConfigureAwait(false);
-        if (participante is null)
+        var esSolicitante = false;
+        if (participante is null && _emparejamiento is not null)
+        {
+            var ultimaSolicitud = await _emparejamiento.BuscarUltimaSolicitudAsync(idUsuario.Value, ct).ConfigureAwait(false);
+            if (ultimaSolicitud is not null && ultimaSolicitud.Estado == EstadoSolicitudEmparejamiento.Emparejada)
+            {
+                var emp = await _emparejamiento.BuscarEmparejamientoPorSolicitudAsync(ultimaSolicitud.Id, ct).ConfigureAwait(false);
+                if (emp?.IdPartida == partida.Id)
+                {
+                    esSolicitante = true;
+                }
+            }
+        }
+
+        if (participante is null && !esSolicitante)
         {
             return Result.Failure(new(
                 ErrorCode.UsuarioNoParticipante,
-                "Solo un participante puede forzar el cierre de la partida."));
+                "Solo un participante u originador de la partida puede forzar el cierre."));
         }
 
         await _partidas.ActualizarAsync(partida with

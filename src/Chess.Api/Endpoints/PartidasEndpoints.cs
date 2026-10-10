@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.SignalR;
+using Chess.Api.Hubs;
 using Chess.Application.Abstractions;
 using Chess.Application.CasosDeUso.Partidas;
 
@@ -146,6 +148,7 @@ public static class PartidasEndpoints
         grupo.MapPost("/{id:int}/force-end", async (
             int id,
             ForzarCierrePartida caso,
+            IHubContext<ChessHub> hubContext,
             CancellationToken ct) =>
         {
             var resultado = await caso.EjecutarAsync(new ForzarCierrePartidaCommand(id), ct);
@@ -162,6 +165,19 @@ public static class PartidasEndpoints
                     _ => Results.BadRequest(new { error = resultado.Error!.Value.Message }),
                 };
             }
+
+            var evento = new ChessHub.PartidaFinalizadaEvento(
+                id,
+                "Finalizada",
+                "Tablas",
+                "Tablas",
+                null,
+                0,
+                DateTime.UtcNow);
+
+            await hubContext.Clients.Group(ChessHub.NombreGrupoPartida(id))
+                .SendAsync("PartidaFinalizada", evento, ct)
+                .ConfigureAwait(false);
 
             return Results.Ok(new { cerrada = true, idPartida = id });
         });
