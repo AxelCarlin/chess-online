@@ -9,9 +9,6 @@ const { t } = useI18n()
 const router = useRouter()
 const store = useMatchmakingStore()
 
-const oponeteNombre = ref('')
-const estadoReto = ref('')
-
 function nombreRitmo(descripcion: string): string {
   const clave = claveRitmo(descripcion)
   return clave ? t(clave) : descripcion
@@ -141,13 +138,6 @@ async function buscar(): Promise<void> {
 async function cancelar(): Promise<void> {
   await store.cancelar()
   detenerTemporizadores()
-}
-
-function enviarReto(): void {
-  const usuario = oponeteNombre.value.trim()
-  if (usuario.length < 3) return
-  estadoReto.value = t('sala.invitacionEnviada', { nombre: usuario.toUpperCase() })
-  oponeteNombre.value = ''
 }
 
 function irAPartida(id: number): void {
@@ -291,38 +281,6 @@ onUnmounted(() => {
             {{ store.pendiente ? t('sala.cancelar') : t('sala.buscar') }}
           </button>
         </form>
-      </div>
-    </section>
-
-    <!-- Sección 2: Retar a un jugador -->
-    <section aria-label="Retar a un jugador">
-      <div class="sh">
-        <h2>{{ t('sala.retarTitulo') }}</h2>
-      </div>
-      <div class="card">
-        <div class="row">
-          <div class="f">
-            <label class="lbl" for="opp">{{ t('sala.nombreUsuario') }}</label>
-            <input
-              id="opp"
-              v-model="oponeteNombre"
-              autocomplete="off"
-              :placeholder="t('sala.placeholderUsuario')"
-              @keyup.enter="enviarReto"
-            />
-          </div>
-          <button
-            type="button"
-            class="pb"
-            :disabled="oponeteNombre.trim().length < 3"
-            @click="enviarReto"
-          >
-            {{ t('sala.retar') }}
-          </button>
-        </div>
-        <div v-if="estadoReto" class="st hint" role="status" aria-live="polite">
-          {{ estadoReto }}
-        </div>
       </div>
     </section>
   </div>

@@ -26,7 +26,7 @@ export const en: Record<ClaveI18n, string> = {
 
   'sala.etiqueta': 'LOBBY',
   'sala.titulo': 'lobby',
-  'sala.descripcion': 'Find a game or challenge a player.',
+  'sala.descripcion': 'Find a real-time game.',
   'sala.buscarPartida': 'Game',
   'sala.tipo': 'Game type',
   'sala.modalidad': 'Mode',

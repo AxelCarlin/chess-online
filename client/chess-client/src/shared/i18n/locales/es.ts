@@ -26,7 +26,7 @@ export const es = {
 
   'sala.etiqueta': 'SALA',
   'sala.titulo': 'sala',
-  'sala.descripcion': 'Busca una partida o reta a un jugador.',
+  'sala.descripcion': 'Busca una partida en tiempo real.',
   'sala.buscarPartida': 'Partida',
   'sala.tipo': 'Tipo de partida',
   'sala.modalidad': 'Modo',
