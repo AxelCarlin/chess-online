@@ -68,5 +68,5 @@ public sealed class UsuarioRepository : IUsuarioRepository
     }
 
     private static UsuarioDatos AUsuarioDatos(UsuarioEntity e) =>
-        new(e.Id, e.Nombre, e.Correo, e.ContrasenaHash, e.IdEstadoUsuario, e.IdUsuarioCrea);
+        new(e.Id, e.Nombre, e.Correo, e.ContrasenaHash, e.IdEstadoUsuario, e.IdUsuarioCrea, e.Estatus);
 }

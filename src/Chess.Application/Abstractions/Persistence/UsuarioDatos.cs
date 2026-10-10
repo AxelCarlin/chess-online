@@ -10,4 +10,5 @@ public sealed record UsuarioDatos(
     string Correo,
     string ContrasenaHash,
     int IdEstadoUsuario,
-    int IdUsuarioCrea);
+    int IdUsuarioCrea,
+    int Estatus = 1);

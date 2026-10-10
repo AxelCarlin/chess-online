@@ -40,7 +40,9 @@ public sealed class FakeUsuarioRepository : IUsuarioRepository
 
     public Task<bool> EstaActivoAsync(int idUsuario, CancellationToken ct = default) =>
         Task.FromResult(Usuarios.Any(u =>
-            u.Id == idUsuario && u.IdEstadoUsuario == ParametrosAplicacion.IdEstadoUsuarioActivo));
+            u.Id == idUsuario
+            && u.Estatus == 1
+            && u.IdEstadoUsuario == ParametrosAplicacion.IdEstadoUsuarioActivo));
 
     public Task<int> AgregarAsync(UsuarioDatos usuario, CancellationToken ct = default)
     {

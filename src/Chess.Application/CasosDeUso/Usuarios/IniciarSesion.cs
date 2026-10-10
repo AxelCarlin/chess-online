@@ -1,5 +1,6 @@
 using Chess.Application.Abstractions;
 using Chess.Application.Abstractions.Persistence;
+using Chess.Application.Catalogos;
 using Chess.Application.Contracts;
 
 namespace Chess.Application.CasosDeUso.Usuarios;
@@ -31,10 +32,15 @@ public sealed class IniciarSesion
         var usuario = await _usuarios.BuscarPorCorreoAsync(
             cmd.Correo?.Trim().ToLowerInvariant() ?? string.Empty, ct).ConfigureAwait(false);
 
-        // Respuesta idéntica para correo inexistente o contraseña incorrecta:
-        // el cliente no debe poder distinguir cuál de las dos falló.
+        // Respuesta idéntica para correo inexistente, contraseña incorrecta o
+        // cuenta borrada/inactiva: el cliente no debe poder distinguir el motivo.
+        // La comprobación de estado (Ronda T) impide que una cuenta desactivada
+        // obtenga un token nuevo.
         var contrasena = cmd.Contrasena ?? string.Empty;
-        if (usuario is null || !_hasher.VerificarContrasena(contrasena, usuario.ContrasenaHash))
+        if (usuario is null
+            || !_hasher.VerificarContrasena(contrasena, usuario.ContrasenaHash)
+            || usuario.Estatus != 1
+            || usuario.IdEstadoUsuario != ParametrosAplicacion.IdEstadoUsuarioActivo)
         {
             return Result.Failure<UsuarioDto>(new(
                 ErrorCode.CredencialesInvalidas,
