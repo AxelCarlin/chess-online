@@ -255,6 +255,79 @@ public sealed class LogrosEstadisticasEndpointsTests : IClassFixture<ApiPruebaFa
         }
     }
 
+    // ---------------------------------------------------------------------
+    // Contrato de propiedades (snapshot)
+    // ---------------------------------------------------------------------
+
+    // Claves públicas esperadas, en orden ordinal. Un alta/baja de campo rompe
+    // el test: es el contrato observable de los DTOs de logros/estadísticas.
+    private static readonly string[] ClavesLogro =
+    [
+        "desbloqueado", "descripcion", "fechaDesbloqueo", "id", "meta", "progreso", "tipo",
+    ];
+
+    private static readonly string[] ClavesEstadisticasMias =
+    [
+        "idUsuario", "logros", "mejorRachaActual", "mejorRachaHistorial",
+        "partidasEmpatadas", "partidasGanadas", "partidasPerdidas",
+        "puntuacionTotal", "totalPartidas", "ultimaPartida",
+    ];
+
+    [Fact]
+    public async Task Logros_contrato_de_propiedades_es_estable()
+    {
+        var correo = CorreoUnico();
+        using var cliente = _fabrica.CreateClient();
+        try
+        {
+            var (token, idUsuario) = await RegistrarYAutenticarAsync(cliente, correo);
+            await SembrarLogrosAsync(idUsuario);
+
+            var respuesta = await PeticionConToken(cliente, "/api/logros", token);
+            Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+
+            var item = (await respuesta.Content.ReadFromJsonAsync<JsonElement>())
+                .EnumerateArray()
+                .First();
+            Assert.Equal(ClavesLogro, NombresDePropiedades(item));
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    [Fact]
+    public async Task Estadisticas_mias_contrato_de_propiedades_es_estable()
+    {
+        var correo = CorreoUnico();
+        using var cliente = _fabrica.CreateClient();
+        try
+        {
+            var (token, idUsuario) = await RegistrarYAutenticarAsync(cliente, correo);
+            await SembrarLogrosAsync(idUsuario);
+
+            var respuesta = await PeticionConToken(cliente, "/api/estadisticas/mias", token);
+            Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+
+            var cuerpo = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(ClavesEstadisticasMias, NombresDePropiedades(cuerpo));
+
+            var logro = cuerpo.GetProperty("logros").EnumerateArray().First();
+            Assert.Equal(ClavesLogro, NombresDePropiedades(logro));
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    private static string[] NombresDePropiedades(JsonElement elemento) =>
+        elemento.EnumerateObject()
+            .Select(p => p.Name)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToArray();
+
     private static async Task<(string Token, int IdUsuario)> RegistrarYAutenticarAsync(
         HttpClient cliente,
         string correo)

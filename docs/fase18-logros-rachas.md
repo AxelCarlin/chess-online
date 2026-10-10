@@ -219,6 +219,8 @@ Se actualizó `PruebasDatos.LimpiarAsync` para borrar `RachaUsuario` y
   estado de desbloqueo se consulta con `ObtenerLogrosAsync`/`LogroDatos`.
 - `LogroDatos` ya no expone `EstaActivo` (siempre `true`): el desbloqueo se lee
   con `Desbloqueado` y `FechaDesbloqueo`.
+- `VerificarLogroAsync` se reintroduce **solo** con un consumidor real (endpoint
+  y test incluidos); mientras no exista, se mantiene retirado (YAGNI).
 
 ## 14. Mejoras post-cierre (plan-mejoras-16-18)
 
