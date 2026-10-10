@@ -107,7 +107,7 @@ Reutiliza la derivación de resultado/participantes de la Fase 16 y delega en
 | `PuntuacionTotal` | `ClasificacionUsuario.Puntuacion` (Elo); 0 si aún no tiene rating |
 | `UltimaPartida` | máxima `Partida.FechaFin` de sus partidas finalizadas |
 | `MejorRachaActual` / `MejorRachaHistorial` | `RachaUsuario` (máx. `ValorActual`/`ValorMaximo`); 0 sin filas (Fase 18) |
-| `Logros` | `LogroUsuario` + `Logro` + `TipoLogro`; vacío sin desbloqueos (Fase 18) |
+| `Logros` | `LogroUsuario` + `Logro` + `TipoLogro`; vacío sin desbloqueos (Fase 18); cada item incluye `Id`, `Meta`, `Progreso` y `Desbloqueado` (mejora M2) |
 
 ## 8. Endpoints
 

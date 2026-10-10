@@ -236,3 +236,19 @@ flowchart TD
 > `Task<bool>` durante la Fase 17, para que las proyecciones derivadas
 > (estadísticas, rachas y logros) se ejecuten exactamente una vez. Está
 > documentado en `docs/fase17-estadisticas-rankings-historial.md`.
+
+## 12. Mejora post-cierre
+
+Tras el cierre se ejecutó un plan de mejora independiente
+(`docs/plan-mejoras-16-18.md`) para las brechas detectadas en la evaluación:
+upsert idempotente/concurrente de logros, `VerificarLogroAsync` por `IdLogro`,
+contrato de logros con `Meta`/`Progreso`/`Desbloqueado`, cobertura HTTP y de
+casos de uso, y `verify_seed.py` con modo para bases con datos de ejecución.
+
+| Mejora | Commit |
+|---|---|
+| M1 · Robustez de escritura de logros | `608577c` |
+| M2 · Contrato de logros y cobertura | `7992477` |
+| M3 · `verify_seed.py` con datos de ejecución | `8dd955d` |
+
+Sin cambios de esquema. Suite final: **317/317** verde.

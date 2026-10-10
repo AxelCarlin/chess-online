@@ -88,3 +88,22 @@ Aceptación: cada test puede fallar por la razón correcta; campos aditivos;
 | Cambio de contrato de logros | Campos aditivos; sin consumidores detectados. |
 | El upsert retrocede progreso o re-fecha logros | `GREATEST` + `COALESCE` con tests explícitos. |
 | Divergencia base viva / SQL normalizado | No hay DDL nuevo; verificación al cierre. |
+
+## 6. Estado de ejecución (cierre)
+
+> [!success] Plan ejecutado
+> Las tres mejoras están completas, la suite está verde y cada una quedó
+> commiteada por separado. Sin cambios de esquema.
+
+| Mejora | Commit | Verificación |
+|---|---|---|
+| M1 · Robustez de escritura de logros | `608577c` | 3 tests de integración (idempotencia/regresión, concurrencia, por `IdLogro`). |
+| M2 · Contrato de logros y cobertura | `7992477` | 7 tests de API + 7 de casos de uso/repositorio. |
+| M3 · `verify_seed.py` con datos de ejecución | `8dd955d` | Modo estricto falla en DB sucia; `--permitir-datos-ejecucion` garantiza UNIQUE/FK y sale 0. |
+
+- **Build:** 0 errores; 2 warnings preexistentes (`PartidaRepository`, ajenos).
+- **Tests:** 299 → **317/317** en verde (integración PostgreSQL incluida).
+- **Sin cambios de tablas ni columnas**: se reutiliza el índice único
+  `LogroUsuario (IdUsuario, IdLogro)`.
+- **Decisiones:** Q1 acotada (sin logging redundante), Q2 aplicada (contrato
+  enriquecido), Q3 aplicada (`VerificarLogroAsync` por `IdLogro`).

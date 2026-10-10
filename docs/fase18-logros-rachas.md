@@ -114,6 +114,9 @@ Reglas:
 - El desbloqueo (`Progreso ≥ Meta`) fija `FechaObtencion` **una sola vez**;
   repetir la evaluación no la reescribe.
 - Unicidad garantizada por el índice `LogroUsuario (IdUsuario, IdLogro)`.
+- La escritura es un `INSERT … ON CONFLICT ("IdUsuario", "IdLogro") DO UPDATE`
+  con `GREATEST`/`COALESCE`: además de idempotente, es segura ante invocaciones
+  concurrentes fuera del lock de la liquidación Elo (mejora M1).
 
 ## 8. Casos de uso y orquestación
 
@@ -210,10 +213,21 @@ Se actualizó `PruebasDatos.LimpiarAsync` para borrar `RachaUsuario` y
 
 - Solo existe la racha `VictoriasConsecutivas` y tres tipos de logro; añadir
   logros nuevos requiere sembrar `TipoLogro`/`Logro` (cambio aditivo).
-- `ObtenerLogrosAsync` devuelve los logros registrados en `LogroUsuario`; el
-  endpoint no expone todavía la `Meta` ni el `Progreso` numérico.
-- `VerificarLogroAsync` compara por descripción del logro y no está expuesto en
-  un endpoint propio.
+- `ObtenerLogrosAsync` (y `GET /api/logros`) expone `Id`, `Meta`, `Progreso` y
+  `Desbloqueado` desde la mejora post-cierre M2.
+- `VerificarLogroAsync` resuelve por `IdLogro` (mejora M1) y sigue sin un
+  endpoint propio: se usa como predicado interno.
+
+## 14. Mejoras post-cierre (plan-mejoras-16-18)
+
+Tras el cierre se ejecutó un plan de mejora
+(`docs/plan-mejoras-16-18.md`) sin cambios de esquema:
+
+| Mejora | Alcance | Commit |
+|---|---|---|
+| M1 · Robustez de escritura | `AplicarLogrosAsync` con `ON CONFLICT` + `GREATEST`/`COALESCE`; `VerificarLogroAsync` por `IdLogro`; 3 tests de integración (idempotencia, concurrencia, verificación por id). | `608577c` |
+| M2 · Contrato y cobertura | `LogroDatos` con `Id`/`Meta`/`Progreso`/`Desbloqueado`; 7 tests de API (`/api/logros`, `/api/estadisticas/mias`, `/ranking/{tipo}`: 401 + forma) y 7 tests de casos de uso/repositorio. | `7992477` |
+| M3 · Herramienta de seeds | `verify_seed.py` con `--permitir-datos-ejecucion`. | `8dd955d` |
 
 ## Verificación
 
@@ -222,3 +236,5 @@ Se actualizó `PruebasDatos.LimpiarAsync` para borrar `RachaUsuario` y
 - Seeds aplicados a la base viva; SQL normalizado actualizado; índice único
   aplicado. `tools/phase5/verify_seed.py` refleja los nuevos conteos
   (`TipoRacha = 1`, `TipoLogro = 3`, `Logro = 6`).
+- Tras las mejoras post-cierre (§14): build 0 errores y **317/317** tests verdes;
+  `verify_seed.py --permitir-datos-ejecucion` pasa sobre la base de desarrollo.
