@@ -133,6 +133,11 @@ export const es = {
   'historial.siguiente': '[ SIGUIENTE > ]',
   'historial.cargando': 'Cargando historial…',
   'historial.error': 'No se pudo cargar el historial.',
+  'historial.filtro.todas': 'Todas',
+  'historial.filtro.victorias': 'Victorias',
+  'historial.filtro.tablas': 'Tablas',
+  'historial.filtro.derrotas': 'Derrotas',
+  'historial.sinCoincidencias': 'Ninguna partida coincide con este filtro.',
 
   'replay.etiqueta': 'REPETICIÓN',
   'replay.titulo': 'repetición de partida',

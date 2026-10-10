@@ -132,6 +132,11 @@ export const en: Record<ClaveI18n, string> = {
   'historial.siguiente': '[ NEXT > ]',
   'historial.cargando': 'Loading history…',
   'historial.error': 'Could not load history.',
+  'historial.filtro.todas': 'All',
+  'historial.filtro.victorias': 'Wins',
+  'historial.filtro.tablas': 'Draws',
+  'historial.filtro.derrotas': 'Losses',
+  'historial.sinCoincidencias': 'No games match this filter.',
 
   'replay.etiqueta': 'REPLAY',
   'replay.titulo': 'game replay',
