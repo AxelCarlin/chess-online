@@ -1,5 +1,6 @@
 using Chess.Application.Abstractions;
 using Chess.Application.Abstractions.Persistence;
+using Chess.Application.CasosDeUso.Clasificacion;
 using Chess.Application.Catalogos;
 
 namespace Chess.Application.CasosDeUso.Partidas;
@@ -14,19 +15,39 @@ public sealed record FinalizarPartidaCommand(
 /// Adjudicación de fin de partida fuera del tablero (tiempo agotado, tablas por
 /// acuerdo, etc.). <c>IdUsuario</c> null representa adjudicación de sistema
 /// (p. ej. un cronómetro); si se pasa un usuario, debe ser participante.
+/// Cuando se provee <c>LiquidarPartidaFin</c>, la finalización y la liquidación
+/// Elo comparten la misma transacción.
 /// </summary>
 public sealed class FinalizarPartida
 {
     private readonly IPartidaRepository _partidas;
+    private readonly ITransaccionBaseDatos? _transacciones;
+    private readonly LiquidarPartidaFin? _liquidacion;
 
-    public FinalizarPartida(IPartidaRepository partidas)
+    public FinalizarPartida(
+        IPartidaRepository partidas,
+        ITransaccionBaseDatos? transacciones = null,
+        LiquidarPartidaFin? liquidacion = null)
     {
         _partidas = partidas;
+        _transacciones = transacciones;
+        _liquidacion = liquidacion;
     }
 
     public async Task<Result> EjecutarAsync(
         FinalizarPartidaCommand cmd,
         CancellationToken ct = default)
+    {
+        Task<Result> Operacion() => EjecutarInternoAsync(cmd, ct);
+
+        return _transacciones is not null
+            ? await _transacciones.EjecutarEnTransaccionAsync(Operacion, ct).ConfigureAwait(false)
+            : await Operacion().ConfigureAwait(false);
+    }
+
+    private async Task<Result> EjecutarInternoAsync(
+        FinalizarPartidaCommand cmd,
+        CancellationToken ct)
     {
         var partida = await _partidas.ObtenerPorIdAsync(cmd.IdPartida, ct).ConfigureAwait(false);
         if (partida is null)
@@ -61,6 +82,10 @@ public sealed class FinalizarPartida
             MotivoFinalizacion = cmd.Motivo,
             FechaFin = DateTime.UtcNow,
         }, ct).ConfigureAwait(false);
+
+        await LiquidarPartidaFin
+            .LiquidarObligatorioAsync(_liquidacion, partida.Id, ct)
+            .ConfigureAwait(false);
 
         return Result.Success();
     }

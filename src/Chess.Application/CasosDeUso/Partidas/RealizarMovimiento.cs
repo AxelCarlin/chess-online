@@ -1,5 +1,6 @@
 using Chess.Application.Abstractions;
 using Chess.Application.Abstractions.Persistence;
+using Chess.Application.CasosDeUso.Clasificacion;
 using Chess.Application.Catalogos;
 using Chess.Application.Contracts;
 using Chess.Domain;
@@ -41,17 +42,20 @@ public sealed class RealizarMovimiento
     private readonly IMovimientoRepository _movimientos;
     private readonly ITransaccionBaseDatos _transacciones;
     private readonly IRelojPartidaRepository? _relojes;
+    private readonly LiquidarPartidaFin? _liquidacion;
 
     public RealizarMovimiento(
         IPartidaRepository partidas,
         IMovimientoRepository movimientos,
         ITransaccionBaseDatos transacciones,
-        IRelojPartidaRepository? relojes = null)
+        IRelojPartidaRepository? relojes = null,
+        LiquidarPartidaFin? liquidacion = null)
     {
         _partidas = partidas;
         _movimientos = movimientos;
         _transacciones = transacciones;
         _relojes = relojes;
+        _liquidacion = liquidacion;
     }
 
     public async Task<Result<RealizarMovimientoResultado>> EjecutarAsync(
@@ -143,6 +147,10 @@ public sealed class RealizarMovimiento
                             FechaFin = ahora,
                         };
                         await _partidas.ActualizarAsync(finalizadaPorTiempo, ct).ConfigureAwait(false);
+
+                        await LiquidarPartidaFin
+                            .LiquidarObligatorioAsync(_liquidacion, partida.Id, ct)
+                            .ConfigureAwait(false);
 
                         return Result.Success(new RealizarMovimientoResultado(
                             PartidaEstadoDto.DesdeTablero(
@@ -256,6 +264,10 @@ public sealed class RealizarMovimiento
                 {
                     partidaActualizada = FinalizarPorTablero(partida, siguiente);
                     await _partidas.ActualizarAsync(partidaActualizada, ct).ConfigureAwait(false);
+
+                    await LiquidarPartidaFin
+                        .LiquidarObligatorioAsync(_liquidacion, partidaActualizada.Id, ct)
+                        .ConfigureAwait(false);
                 }
 
                 // Estado del reloj para el estado resultante: el turno pasa y

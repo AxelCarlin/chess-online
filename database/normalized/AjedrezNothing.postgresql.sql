@@ -462,6 +462,10 @@ CREATE UNIQUE INDEX ON "Movimiento" ("IdPartida", "Numero");
 
 CREATE UNIQUE INDEX ON "ClasificacionUsuario" ("IdUsuario", "IdSistemaClasificacion");
 
+-- Idempotencia de la liquidación Elo (Fase 16, D1): una fila de historial por
+-- (partida, jugador). Índice parcial porque IdPartida es NULL en ajustes manuales.
+CREATE UNIQUE INDEX ON "HistorialClasificacion" ("IdPartida", "IdUsuario") WHERE "IdPartida" IS NOT NULL;
+
 CREATE UNIQUE INDEX ON "LogroUsuario" ("IdUsuario", "IdLogro");
 
 ALTER TABLE "Usuario" ADD FOREIGN KEY ("IdEstadoUsuario") REFERENCES "EstadoUsuario" ("Id") DEFERRABLE INITIALLY IMMEDIATE;

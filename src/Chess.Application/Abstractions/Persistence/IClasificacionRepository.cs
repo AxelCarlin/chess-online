@@ -1,3 +1,4 @@
+using Chess.Application.Clasificacion;
 using Chess.Application.Contracts;
 
 namespace Chess.Application.Abstractions.Persistence;
@@ -41,6 +42,27 @@ public interface IClasificacionRepository
     /// </summary>
     Task<bool> ExisteHistorialParaPartidaAsync(
         int idPartida,
+        int idSistemaClasificacion = 1,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Liquida la clasificación Elo de una partida ya finalizada, de forma
+    /// <b>idempotente</b> y bajo <b>bloqueo pesimista</b> de ambas filas
+    /// (<c>SELECT … FOR UPDATE</c>, orden por <c>IdUsuario</c>). Da de alta la
+    /// clasificación con rating inicial si el jugador no tenía una, calcula los
+    /// nuevos ratings con <see cref="CalculoElo"/> y escribe las dos filas de
+    /// <c>HistorialClasificacion</c>.
+    /// </summary>
+    /// <remarks>
+    /// Debe invocarse dentro de una transacción abierta (el bloqueo solo es
+    /// efectivo mientras la transacción está viva; ver
+    /// <see cref="LiquidarPartidaFin"/>).
+    /// </remarks>
+    Task ActualizarDespuesDePartidaAsync(
+        int idPartida,
+        int idUsuarioBlancas,
+        int idUsuarioNegras,
+        ResultadoElo resultadoBlancas,
         int idSistemaClasificacion = 1,
         CancellationToken ct = default);
 }

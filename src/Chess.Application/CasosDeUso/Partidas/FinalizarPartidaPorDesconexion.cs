@@ -1,5 +1,6 @@
 using Chess.Application.Abstractions;
 using Chess.Application.Abstractions.Persistence;
+using Chess.Application.CasosDeUso.Clasificacion;
 using Chess.Application.Catalogos;
 using Chess.Application.Contracts;
 using Chess.Domain;
@@ -20,17 +21,20 @@ public sealed class FinalizarPartidaPorDesconexion
     private readonly IMovimientoRepository? _movimientos;
     private readonly ITransaccionBaseDatos? _transacciones;
     private readonly IRelojPartidaRepository? _relojes;
+    private readonly LiquidarPartidaFin? _liquidacion;
 
     public FinalizarPartidaPorDesconexion(
         IPartidaRepository partidas,
         IMovimientoRepository? movimientos = null,
         ITransaccionBaseDatos? transacciones = null,
-        IRelojPartidaRepository? relojes = null)
+        IRelojPartidaRepository? relojes = null,
+        LiquidarPartidaFin? liquidacion = null)
     {
         _partidas = partidas;
         _movimientos = movimientos;
         _transacciones = transacciones;
         _relojes = relojes;
+        _liquidacion = liquidacion;
     }
 
     public async Task<Result<PartidaEstadoDto>> EjecutarAsync(
@@ -131,6 +135,10 @@ public sealed class FinalizarPartidaPorDesconexion
             TipoEventoPartida.PartidaFinalizada,
             $"Abandono por desconexión no reanudada del jugador {(participante.Color == Color.White ? "blanco" : "negro")}",
             ahora), ct).ConfigureAwait(false);
+
+        await LiquidarPartidaFin
+            .LiquidarObligatorioAsync(_liquidacion, partida.Id, ct)
+            .ConfigureAwait(false);
 
         return Result.Success(PartidaEstadoDto.DesdeTablero(
             tablero,

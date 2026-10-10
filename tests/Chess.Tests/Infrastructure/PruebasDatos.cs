@@ -97,6 +97,7 @@ internal static class PruebasDatos
                     await db.Emparejamientos.Where(e => e.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
                     await db.ParticipantesPartida.Where(p => p.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
                     await db.EventosPartida.Where(e => e.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+                    await db.HistorialesClasificacion.Where(h => h.IdPartida == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
                     await db.Partidas.Where(p => p.Id == pid).ExecuteDeleteAsync(ct).ConfigureAwait(false);
                     break;
                 }
@@ -132,6 +133,9 @@ internal static class PruebasDatos
             var lista = idsUsuarios.ToArray();
             if (lista.Length > 0)
             {
+                // Dependientes de Usuario creados por la liquidación Elo (Fase 16).
+                await db.HistorialesClasificacion.Where(h => lista.Contains(h.IdUsuario)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+                await db.ClasificacionesUsuario.Where(c => lista.Contains(c.IdUsuario)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
                 await db.Usuarios.Where(u => lista.Contains(u.Id)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
             }
         }

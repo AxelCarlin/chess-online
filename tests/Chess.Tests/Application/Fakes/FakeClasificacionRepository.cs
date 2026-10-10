@@ -1,4 +1,5 @@
 using Chess.Application.Abstractions.Persistence;
+using Chess.Application.Clasificacion;
 using Chess.Application.Contracts;
 
 namespace Chess.Tests.Application.Fakes;
@@ -7,6 +8,9 @@ namespace Chess.Tests.Application.Fakes;
 public sealed class FakeClasificacionRepository : IClasificacionRepository
 {
     public List<ClasificacionUsuarioDatos> Clasificaciones { get; } = [];
+
+    /// <summary>Partidas ya liquidadas (idempotencia del fake).</summary>
+    public HashSet<int> PartidasLiquidadas { get; } = [];
 
     public Task<ClasificacionUsuarioDatos?> ObtenerPorIdAsync(
         int idUsuario,
@@ -54,11 +58,59 @@ public sealed class FakeClasificacionRepository : IClasificacionRepository
         int idPartida,
         int idSistemaClasificacion = 1,
         CancellationToken ct = default)
-        => Task.FromResult(false);
+        => Task.FromResult(PartidasLiquidadas.Contains(idPartida));
+
+    public Task ActualizarDespuesDePartidaAsync(
+        int idPartida,
+        int idUsuarioBlancas,
+        int idUsuarioNegras,
+        ResultadoElo resultadoBlancas,
+        int idSistemaClasificacion = 1,
+        CancellationToken ct = default)
+    {
+        if (idUsuarioBlancas == idUsuarioNegras || PartidasLiquidadas.Contains(idPartida))
+        {
+            return Task.CompletedTask;
+        }
+
+        Asegurar(idUsuarioBlancas);
+        Asegurar(idUsuarioNegras);
+
+        var ratingBlancas = Clasificaciones.First(c => c.IdUsuario == idUsuarioBlancas).Puntuacion;
+        var ratingNegras = Clasificaciones.First(c => c.IdUsuario == idUsuarioNegras).Puntuacion;
+
+        var nuevoBlancas = CalculoElo.CalcularNuevoRating(ratingBlancas, ratingNegras, resultadoBlancas);
+        var nuevoNegras = CalculoElo.CalcularNuevoRating(
+            ratingNegras, ratingBlancas, CalculoElo.Invertir(resultadoBlancas));
+
+        var indiceBlancas = Clasificaciones.FindIndex(c => c.IdUsuario == idUsuarioBlancas);
+        var indiceNegras = Clasificaciones.FindIndex(c => c.IdUsuario == idUsuarioNegras);
+        Clasificaciones[indiceBlancas] = Clasificaciones[indiceBlancas] with { Puntuacion = nuevoBlancas };
+        Clasificaciones[indiceNegras] = Clasificaciones[indiceNegras] with { Puntuacion = nuevoNegras };
+
+        PartidasLiquidadas.Add(idPartida);
+        return Task.CompletedTask;
+    }
 
     public FakeClasificacionRepository ConClasificacion(ClasificacionUsuarioDatos clasificacion)
     {
         Clasificaciones.Add(clasificacion);
         return this;
+    }
+
+    private void Asegurar(int idUsuario)
+    {
+        if (Clasificaciones.Any(c => c.IdUsuario == idUsuario))
+        {
+            return;
+        }
+
+        Clasificaciones.Add(new ClasificacionUsuarioDatos
+        {
+            IdUsuario = idUsuario,
+            Puntuacion = CalculoElo.RatingInicial,
+            FechaCreacion = DateTime.UtcNow,
+            Estatus = 1,
+        });
     }
 }

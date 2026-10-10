@@ -1,4 +1,6 @@
 using Chess.Application.Abstractions.Persistence;
+using Chess.Application.Catalogos;
+using Chess.Application.Clasificacion;
 using Chess.Application.Contracts;
 using Chess.Infrastructure.Persistence;
 using Chess.Infrastructure.Persistence.Entities;
@@ -11,9 +13,11 @@ namespace Chess.Infrastructure.Persistence.Repositories;
 /// (<c>ClasificacionUsuario</c> / <c>HistorialClasificacion</c>).
 /// </summary>
 /// <remarks>
-/// Fase 0 (estabilización): lecturas y CRUD mecánico. La liquidación
-/// transaccional posterior a una partida (cálculo Elo, bloqueo pesimista,
-/// empate y límites de rating) se implementa en la Fase 16.
+/// La liquidación (<see cref="ActualizarDespuesDePartidaAsync"/>) es
+/// idempotente y serializable: da de alta las filas que falten, las bloquea con
+/// <c>SELECT … FOR UPDATE</c> en orden de <c>IdUsuario</c>, recalcula con la
+/// política pura <see cref="CalculoElo"/> y registra el historial. Debe correr
+/// dentro de una transacción (lo garantiza <c>LiquidarPartidaFin</c>).
 /// </remarks>
 public sealed class ClasificacionRepository : IClasificacionRepository
 {
@@ -33,7 +37,8 @@ public sealed class ClasificacionRepository : IClasificacionRepository
             .FirstOrDefaultAsync(c =>
                 c.IdUsuario == idUsuario &&
                 c.IdSistemaClasificacion == idSistemaClasificacion &&
-                c.Estatus == 1, ct);
+                c.Estatus == 1, ct)
+            .ConfigureAwait(false);
 
         return entity is null ? null : Mapear(entity);
     }
@@ -47,17 +52,17 @@ public sealed class ClasificacionRepository : IClasificacionRepository
             Puntuacion = entidad.Puntuacion,
             FechaCreacion = DateTime.UtcNow,
             Estatus = 1,
-            IdUsuarioCrea = entidad.IdUsuario,
+            IdUsuarioCrea = ParametrosAplicacion.IdUsuarioSistema,
         });
 
-        await _db.SaveChangesAsync(ct);
+        await _db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
     public async Task ActualizarAsync(ClasificacionUsuarioDatos entidad, CancellationToken ct = default)
     {
         var entity = await _db.ClasificacionesUsuario.FirstOrDefaultAsync(c =>
             c.IdUsuario == entidad.IdUsuario &&
-            c.IdSistemaClasificacion == SistemaClasificacionElo, ct);
+            c.IdSistemaClasificacion == SistemaClasificacionElo, ct).ConfigureAwait(false);
 
         if (entity is null)
         {
@@ -66,8 +71,9 @@ public sealed class ClasificacionRepository : IClasificacionRepository
 
         entity.Puntuacion = entidad.Puntuacion;
         entity.FechaModificacion = DateTime.UtcNow;
+        entity.IdUsuarioModifica = ParametrosAplicacion.IdUsuarioSistema;
 
-        await _db.SaveChangesAsync(ct);
+        await _db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<(List<ClasificacionUsuarioDatos> Items, int Total)> ObtenerPaginadoAsync(
@@ -83,7 +89,7 @@ public sealed class ClasificacionRepository : IClasificacionRepository
             .AsNoTracking()
             .Where(c => c.Estatus == 1);
 
-        var total = await query.CountAsync(ct);
+        var total = await query.CountAsync(ct).ConfigureAwait(false);
 
         var items = await query
             .OrderByDescending(c => c.Puntuacion)
@@ -98,7 +104,8 @@ public sealed class ClasificacionRepository : IClasificacionRepository
                 FechaModificacion = c.FechaModificacion,
                 Estatus = c.Estatus,
             })
-            .ToListAsync(ct);
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
 
         return (items, total);
     }
@@ -110,6 +117,114 @@ public sealed class ClasificacionRepository : IClasificacionRepository
         => _db.HistorialesClasificacion.AnyAsync(h =>
             h.IdPartida == idPartida &&
             h.IdSistemaClasificacion == idSistemaClasificacion, ct);
+
+    public async Task ActualizarDespuesDePartidaAsync(
+        int idPartida,
+        int idUsuarioBlancas,
+        int idUsuarioNegras,
+        ResultadoElo resultadoBlancas,
+        int idSistemaClasificacion = SistemaClasificacionElo,
+        CancellationToken ct = default)
+    {
+        if (idUsuarioBlancas == idUsuarioNegras)
+        {
+            // No es una partida válida entre dos jugadores distintos.
+            return;
+        }
+
+        // 1) Garantiza que existan las filas a bloquear (alta con rating inicial
+        //    y ON CONFLICT para no romper la transacción si otra la creó a la vez).
+        await AsegurarClasificacionAsync(idUsuarioBlancas, idSistemaClasificacion, ct).ConfigureAwait(false);
+        await AsegurarClasificacionAsync(idUsuarioNegras, idSistemaClasificacion, ct).ConfigureAwait(false);
+
+        // 2) Bloquea ambas filas en orden determinista (evita deadlocks).
+        var ids = new[] { idUsuarioBlancas, idUsuarioNegras }.OrderBy(x => x).ToArray();
+        var filas = await _db.ClasificacionesUsuario
+            .FromSqlInterpolated($@"SELECT * FROM ""ClasificacionUsuario""
+                                   WHERE ""IdUsuario"" = ANY({ids})
+                                     AND ""IdSistemaClasificacion"" = {idSistemaClasificacion}
+                                   ORDER BY ""IdUsuario"" FOR UPDATE")
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        if (filas.Count != 2)
+        {
+            throw new InvalidOperationException(
+                "No se pudieron bloquear las dos clasificaciones implicadas en la partida.");
+        }
+
+        // 3) Idempotencia bajo el bloqueo: si ya se liquidó, no se recalcula.
+        var yaLiquidada = await _db.HistorialesClasificacion
+            .AnyAsync(h =>
+                h.IdPartida == idPartida &&
+                h.IdSistemaClasificacion == idSistemaClasificacion, ct)
+            .ConfigureAwait(false);
+        if (yaLiquidada)
+        {
+            return;
+        }
+
+        var porUsuario = filas.ToDictionary(f => f.IdUsuario);
+        var filaBlancas = porUsuario[idUsuarioBlancas];
+        var filaNegras = porUsuario[idUsuarioNegras];
+
+        var ratingBlancas = filaBlancas.Puntuacion;
+        var ratingNegras = filaNegras.Puntuacion;
+        var nuevoBlancas = CalculoElo.CalcularNuevoRating(ratingBlancas, ratingNegras, resultadoBlancas);
+        var nuevoNegras = CalculoElo.CalcularNuevoRating(
+            ratingNegras, ratingBlancas, CalculoElo.Invertir(resultadoBlancas));
+
+        var ahora = DateTime.UtcNow;
+
+        filaBlancas.Puntuacion = nuevoBlancas;
+        filaBlancas.FechaModificacion = ahora;
+        filaBlancas.IdUsuarioModifica = ParametrosAplicacion.IdUsuarioSistema;
+
+        filaNegras.Puntuacion = nuevoNegras;
+        filaNegras.FechaModificacion = ahora;
+        filaNegras.IdUsuarioModifica = ParametrosAplicacion.IdUsuarioSistema;
+
+        _db.HistorialesClasificacion.Add(CrearHistorial(
+            idPartida, idUsuarioBlancas, idSistemaClasificacion, ratingBlancas, nuevoBlancas, ahora));
+        _db.HistorialesClasificacion.Add(CrearHistorial(
+            idPartida, idUsuarioNegras, idSistemaClasificacion, ratingNegras, nuevoNegras, ahora));
+
+        await _db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Da de alta la clasificación del usuario si aún no existe (idempotente).</summary>
+    private async Task AsegurarClasificacionAsync(
+        int idUsuario,
+        int idSistemaClasificacion,
+        CancellationToken ct)
+    {
+        await _db.Database.ExecuteSqlInterpolatedAsync($@"
+            INSERT INTO ""ClasificacionUsuario""
+                (""Puntuacion"", ""FechaCreacion"", ""Estatus"", ""IdUsuarioCrea"", ""IdUsuario"", ""IdSistemaClasificacion"")
+            VALUES ({CalculoElo.RatingInicial}, {DateTime.UtcNow}, 1,
+                    {ParametrosAplicacion.IdUsuarioSistema}, {idUsuario}, {idSistemaClasificacion})
+            ON CONFLICT (""IdUsuario"", ""IdSistemaClasificacion"") DO NOTHING", ct)
+            .ConfigureAwait(false);
+    }
+
+    private static HistorialClasificacionEntity CrearHistorial(
+        int idPartida,
+        int idUsuario,
+        int idSistemaClasificacion,
+        int puntuacionAnterior,
+        int puntuacionNueva,
+        DateTime ahora) => new()
+    {
+        PuntuacionAnterior = puntuacionAnterior,
+        PuntuacionNueva = puntuacionNueva,
+        FechaCambio = ahora,
+        FechaCreacion = ahora,
+        Estatus = 1,
+        IdUsuarioCrea = ParametrosAplicacion.IdUsuarioSistema,
+        IdUsuario = idUsuario,
+        IdPartida = idPartida,
+        IdSistemaClasificacion = idSistemaClasificacion,
+    };
 
     private static ClasificacionUsuarioDatos Mapear(ClasificacionUsuarioEntity entity) => new()
     {

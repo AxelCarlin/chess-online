@@ -155,6 +155,7 @@ builder.Services.AddHttpContextAccessor();
 // El repositorio se registra en Infrastructure; aquí van los casos de uso.
 builder.Services.AddScoped<ActualizarClasificacionPartida>();
 builder.Services.AddScoped<ObtenerClasificacionUsuario>();
+builder.Services.AddScoped<LiquidarPartidaFin>();
 
 // ---------- Fase 17: estadísticas, rankings e historial ----------
 builder.Services.AddScoped<ObtenerEstadisticasUsuario>();
@@ -215,6 +216,7 @@ app.MapModelHealth();
 app.MapAuthEndpoints();
 app.MapMatchmakingEndpoints();
 app.MapPartidasEndpoints();
+app.MapClasificacionEndpoints();
 
 // Endpoint de SignalR (Fase 11): /hubs/chess, protegido por el JWT del handshake.
 app.MapHub<ChessHub>(ChessHub.Ruta);

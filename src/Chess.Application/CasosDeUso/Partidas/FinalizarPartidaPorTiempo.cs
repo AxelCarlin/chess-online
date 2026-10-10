@@ -1,5 +1,6 @@
 using Chess.Application.Abstractions;
 using Chess.Application.Abstractions.Persistence;
+using Chess.Application.CasosDeUso.Clasificacion;
 using Chess.Application.Catalogos;
 using Chess.Application.Contracts;
 using Chess.Domain;
@@ -19,17 +20,20 @@ public sealed class FinalizarPartidaPorTiempo
     private readonly IMovimientoRepository _movimientos;
     private readonly ITransaccionBaseDatos _transacciones;
     private readonly IRelojPartidaRepository _relojes;
+    private readonly LiquidarPartidaFin? _liquidacion;
 
     public FinalizarPartidaPorTiempo(
         IPartidaRepository partidas,
         IMovimientoRepository movimientos,
         ITransaccionBaseDatos transacciones,
-        IRelojPartidaRepository relojes)
+        IRelojPartidaRepository relojes,
+        LiquidarPartidaFin? liquidacion = null)
     {
         _partidas = partidas;
         _movimientos = movimientos;
         _transacciones = transacciones;
         _relojes = relojes;
+        _liquidacion = liquidacion;
     }
 
     public async Task<Result<PartidaEstadoDto>> EjecutarAsync(int idPartida, CancellationToken ct = default)
@@ -100,6 +104,10 @@ public sealed class FinalizarPartidaPorTiempo
                 FechaFin = ahora,
             };
             await _partidas.ActualizarAsync(finalizada, ct).ConfigureAwait(false);
+
+            await LiquidarPartidaFin
+                .LiquidarObligatorioAsync(_liquidacion, partida.Id, ct)
+                .ConfigureAwait(false);
 
             return Result.Success(PartidaEstadoDto.DesdeTablero(
                 tablero,
