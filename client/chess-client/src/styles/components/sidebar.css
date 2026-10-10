@@ -247,11 +247,34 @@
   transition: color .3s var(--fl);
 }
 
-.sb__a:hover {
+/* Enlaces inactivos al hacer hover */
+.sb__a:not([aria-current='page']):not(.router-link-active):hover {
   color: var(--t1);
 }
 
-.sb__a[aria-current='page'] {
+/* Enlace activo (con píldora de resaltado al fondo):
+   En modo oscuro, la píldora es var(--t1) = blanco (#fff), el texto debe ser var(--bg) = negro (#000).
+   En modo claro, la píldora es var(--t1) = negro (#000), el texto debe ser var(--bg) = blanco (#f5f5f5).
+   Incluso en hover, focus o focus-visible, el texto/icono del enlace activo NUNCA debe cambiar a var(--t1). */
+.sb__a[aria-current='page'],
+.sb__a[aria-current='page']:hover,
+.sb__a[aria-current='page']:focus,
+.sb__a[aria-current='page']:focus-visible,
+.sb__a.router-link-active,
+.sb__a.router-link-active:hover,
+.sb__a.router-link-active:focus,
+.sb__a.router-link-active:focus-visible,
+.sb__a.router-link-exact-active,
+.sb__a.router-link-exact-active:hover,
+.sb__a.router-link-exact-active:focus,
+.sb__a.router-link-exact-active:focus-visible {
+  color: var(--bg);
+}
+
+.sb__a[aria-current='page'] svg,
+.sb__a.router-link-active svg,
+.sb__a.router-link-exact-active svg {
+  stroke: var(--bg);
   color: var(--bg);
 }
 

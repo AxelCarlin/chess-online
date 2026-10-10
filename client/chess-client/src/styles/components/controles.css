@@ -132,10 +132,6 @@
   color: var(--nd-black);
 }
 
-.sb__a.router-link-active {
-  color: var(--nd-text-display);
-}
-
 .sb__nav[data-activo] {
   /* reservada: la píldora activa se añade en H1 si la navegación crece */
 }
