@@ -208,3 +208,31 @@ flowchart TD
 - Base documental: `docs/fase15-replay-historial.md` (formato y decisiones heredadas).
 - Esquema real: `database/normalized/AjedrezNothing.postgresql.sql`, `database/seed/seed.sql`.
 - Reutilización obligatoria: `ITransaccionBaseDatos`, patrón `ObtenerPorIdConBloqueoAsync` (Fase 10/12), `IPartidaRepository.ObtenerParticipacionesTerminadasPaginadasAsync` (Fase 15), `ICurrentUser` (Fase 9/10).
+
+## 11. Estado de ejecución (cierre)
+
+> [!success] Plan ejecutado
+> Los cinco hitos están completos, la suite está verde y cada fase quedó
+> documentada y commiteada por separado.
+
+| Hito | Fase | Commit | Documento |
+|---|---|---|---|
+| A — Verde | Fase 0 | `aa1ba15` | — |
+| B — Elo | Fase 16 | `28cd2ae` | `docs/fase16-sistema-elo.md` |
+| C — Estadísticas | Fase 17 | `419af48` | `docs/fase17-estadisticas-rankings-historial.md` |
+| D — Logros | Fase 18 | `41546e9` | `docs/fase18-logros-rachas.md` |
+
+- **Criterios de aceptación (§2):** build 0 errores y 0 warnings nuevos; Elo
+  exactamente-una-vez por partida (bloqueo + idempotencia); estadísticas,
+  rankings e historial con autorización correcta; logros y rachas idempotentes;
+  suite **299/299** verde; un commit y un documento por fase.
+- **Decisiones D1–D4 aplicadas** y trazadas en cada documento de fase.
+- **Corte de alcance del borrador:** se eliminó la escritura de rating por API
+  (Fase 0) y el DTO/consulta duplicada de historial `HistorialPartidaDatos`
+  (Fase 17, el historial lo sirve la Fase 15).
+
+> [!note] Desviación consciente del contrato
+> `IClasificacionRepository.ActualizarDespuesDePartidaAsync` pasó de `Task` a
+> `Task<bool>` durante la Fase 17, para que las proyecciones derivadas
+> (estadísticas, rachas y logros) se ejecuten exactamente una vez. Está
+> documentado en `docs/fase17-estadisticas-rankings-historial.md`.
