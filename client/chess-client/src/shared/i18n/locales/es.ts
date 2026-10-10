@@ -25,7 +25,14 @@ export const es = {
   'sala.etiqueta': 'SALA',
   'sala.titulo': 'sala',
   'sala.descripcion': 'Busca una partida o reta a un jugador.',
-  'sala.pronto': 'El emparejamiento llega en el hito H2.',
+  'sala.tipo': 'Tipo de partida',
+  'sala.modalidad': 'Modalidad',
+  'sala.ritmo': 'Ritmo',
+  'sala.buscar': 'Buscar partida',
+  'sala.buscando': 'buscando {ritmo}',
+  'sala.espera': 'Esperando un oponente compatible…',
+  'sala.cancelar': 'Cancelar búsqueda',
+  'sala.errorRed': 'Sin conexión con el servidor.',
   'sala.bienvenida': 'hola, {nombre}',
 
   'auth.etiqueta': 'CUENTA',
@@ -53,6 +60,16 @@ export const es = {
   'cuenta.cerrarSesion': 'Cerrar sesión',
   'cuenta.cerrarTodo': 'Cerrar todas las sesiones',
   'cuenta.cerrarTodoAviso': 'Cierra la sesión en todos los dispositivos.',
+
+  'ritmo.bullet': 'Bullet',
+  'ritmo.blitz': 'Blitz',
+  'ritmo.rapida': 'Rápida',
+  'ritmo.clasica': 'Clásica',
+
+  'partida.etiqueta': 'PARTIDA',
+  'partida.titulo': 'partida',
+  'partida.noDisponible': 'El tablero en vivo llega en el hito H3.',
+  'partida.volver': 'Volver a la sala',
 } as const
 
 export type ClaveI18n = keyof typeof es

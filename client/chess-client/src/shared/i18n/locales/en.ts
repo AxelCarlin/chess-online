@@ -25,7 +25,14 @@ export const en: Record<ClaveI18n, string> = {
   'sala.etiqueta': 'LOBBY',
   'sala.titulo': 'lobby',
   'sala.descripcion': 'Find a game or challenge a player.',
-  'sala.pronto': 'Matchmaking arrives in milestone H2.',
+  'sala.tipo': 'Game type',
+  'sala.modalidad': 'Mode',
+  'sala.ritmo': 'Time control',
+  'sala.buscar': 'Find a game',
+  'sala.buscando': 'searching {ritmo}',
+  'sala.espera': 'Waiting for a compatible opponent…',
+  'sala.cancelar': 'Cancel search',
+  'sala.errorRed': 'No connection to the server.',
   'sala.bienvenida': 'hi, {nombre}',
 
   'auth.etiqueta': 'ACCOUNT',
@@ -53,4 +60,14 @@ export const en: Record<ClaveI18n, string> = {
   'cuenta.cerrarSesion': 'Sign out',
   'cuenta.cerrarTodo': 'Sign out everywhere',
   'cuenta.cerrarTodoAviso': 'Signs you out on all devices.',
+
+  'ritmo.bullet': 'Bullet',
+  'ritmo.blitz': 'Blitz',
+  'ritmo.rapida': 'Rapid',
+  'ritmo.clasica': 'Classical',
+
+  'partida.etiqueta': 'GAME',
+  'partida.titulo': 'game',
+  'partida.noDisponible': 'The live board arrives in milestone H3.',
+  'partida.volver': 'Back to lobby',
 }

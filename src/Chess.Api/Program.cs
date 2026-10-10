@@ -56,6 +56,8 @@ builder.Services.AddScoped<SolicitarEmparejamiento>();
 builder.Services.AddScoped<CancelarSolicitudEmparejamiento>();
 builder.Services.AddScoped<ConsultarEstadoEmparejamiento>();
 builder.Services.AddScoped<ConsultarMiEmparejamiento>();
+// Catálogos para construir la solicitud sin cablear Ids en el cliente.
+builder.Services.AddScoped<ConsultarCatalogosMatchmaking>();
 
 // Casos de uso de partida en tiempo real (Fase 12) usados por el Hub.
 builder.Services.AddScoped<RealizarMovimiento>();

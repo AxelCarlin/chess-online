@@ -38,6 +38,8 @@ public static class DependencyInjection
         services.AddScoped<IPartidaRepository, PartidaRepository>();
         services.AddScoped<IMovimientoRepository, MovimientoRepository>();
         services.AddScoped<IEmparejamientoRepository, EmparejamientoRepository>();
+        // Catálogos de solo consulta (tipos, modalidades y configuraciones).
+        services.AddScoped<ICatalogoRepository, CatalogoRepository>();
         services.AddScoped<ITransaccionBaseDatos, TransaccionBaseDatos>();
         services.AddScoped<IRelojPartidaRepository, RelojPartidaRepository>();
 

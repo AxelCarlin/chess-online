@@ -75,10 +75,63 @@ public sealed class MatchmakingEndpointsTests : IClassFixture<ApiPruebaFactory>
             new { idTipoPartida = 1, idModalidadPartida = 1, idConfiguracionPartida = 1 });
         var cancel = await cliente.PostAsJsonAsync("/api/matchmaking/cancel", new { idSolicitud = 1 });
         var status = await cliente.GetAsync("/api/matchmaking/status");
+        var catalogos = await cliente.GetAsync("/api/matchmaking/catalogos");
 
         Assert.Equal(HttpStatusCode.Unauthorized, request.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, cancel.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, status.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, catalogos.StatusCode);
+    }
+
+    [Fact]
+    public async Task Catalogos_devuelve_tipos_modalidades_y_una_configuracion_canonica_por_combo()
+    {
+        var correo = CorreoUnico();
+        var tiempo = 900 + (Math.Abs(Guid.NewGuid().GetHashCode()) % 100_000);
+
+        using var scope = _fabrica.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
+        // Dos filas con el mismo combo (tiempo, incremento, modalidad): el
+        // catálogo debe colapsarlas a una sola opción canónica.
+        var id1 = await PruebasDatos.CrearConfiguracionAsync(db, tiempo, 0);
+        var id2 = await PruebasDatos.CrearConfiguracionAsync(db, tiempo, 0);
+
+        using var cliente = _fabrica.CreateClient();
+        try
+        {
+            var (_, token) = await RegistrarYAutenticarAsync(cliente, correo);
+
+            var respuesta = await cliente.SendAsync(PeticionConToken(
+                HttpMethod.Get, "/api/matchmaking/catalogos", token));
+
+            Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+            var cuerpo = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
+
+            var tipos = cuerpo.GetProperty("tiposPartida").EnumerateArray().ToList();
+            Assert.Contains(tipos, t => t.GetProperty("id").GetInt32() == 1
+                && t.GetProperty("descripcion").GetString() == "En línea");
+            Assert.Contains(cuerpo.GetProperty("modalidadesPartida").EnumerateArray(),
+                m => m.GetProperty("id").GetInt32() == 1);
+
+            var delCombo = cuerpo.GetProperty("configuraciones").EnumerateArray()
+                .Where(c => c.GetProperty("tiempoInicial").GetInt32() == tiempo)
+                .ToList();
+            var config = Assert.Single(delCombo);
+            Assert.Equal(Math.Min(id1, id2), config.GetProperty("id").GetInt32());
+            Assert.Equal(1, config.GetProperty("idModalidadTiempo").GetInt32());
+            Assert.False(string.IsNullOrEmpty(config.GetProperty("modalidadTiempo").GetString()));
+
+            // Ninguna combinación (tiempo, incremento, modalidad) se repite.
+            var combos = cuerpo.GetProperty("configuraciones").EnumerateArray()
+                .Select(c =>
+                    $"{c.GetProperty("tiempoInicial").GetInt32()}-{c.GetProperty("incremento").GetInt32()}-{c.GetProperty("idModalidadTiempo").GetInt32()}")
+                .ToList();
+            Assert.Equal(combos.Count, combos.Distinct().Count());
+        }
+        finally
+        {
+            await LimpiarAsync(correos: [correo], idsConfiguraciones: [id1, id2]);
+        }
     }
 
     [Fact]

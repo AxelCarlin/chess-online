@@ -17,8 +17,14 @@ const rutas: RouteRecordRaw[] = [
   {
     path: '/',
     name: 'sala',
-    component: () => import('@/features/lobby/LobbyView.vue'),
+    component: () => import('@/features/matchmaking/SalaView.vue'),
     meta: { titulo: 'nav.sala' },
+  },
+  {
+    path: '/partida/:id',
+    name: 'partida',
+    component: () => import('@/features/partida/PartidaView.vue'),
+    meta: { titulo: 'nav.partida' },
   },
   {
     path: '/login',

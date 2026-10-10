@@ -89,6 +89,15 @@ public static class MatchmakingEndpoints
             return Results.Ok(new { solicitud = EstadoASerializar(resultado.Value!) });
         });
 
+        // Catálogos para construir la solicitud (tipos, modalidades y
+        // configuraciones) sin cablear Ids en el cliente. Solo consulta y no
+        // depende de la identidad, pero vive en el grupo autenticado.
+        grupo.MapGet("/catalogos", async (ConsultarCatalogosMatchmaking caso, CancellationToken ct) =>
+        {
+            var resultado = await caso.EjecutarAsync(ct);
+            return Results.Ok(resultado.Value);
+        });
+
         return app;
     }
 

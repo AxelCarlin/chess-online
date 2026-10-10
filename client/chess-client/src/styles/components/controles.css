@@ -266,3 +266,40 @@
 .auth .field input {
   min-height: 48px;
 }
+
+/* ---------- MATCHMAKING (sala) ---------- */
+/* Tres instrumentos + acción sobre una rejilla que colapsa a una columna. */
+.match__form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--nd-space-md);
+}
+
+.match__form .field select {
+  height: 44px;
+}
+
+.match__form .form-actions,
+.match__form .form-error {
+  grid-column: 1 / -1;
+}
+
+.match__espera {
+  align-items: flex-start;
+}
+
+.match__espera-datos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nd-space-sm);
+}
+
+.match__tiempo {
+  font: 400 40px/1 var(--nd-font-mono);
+  color: var(--nd-text-display);
+}
+
+.match__tiempo small {
+  font-size: 14px;
+  color: var(--nd-text-secondary);
+}

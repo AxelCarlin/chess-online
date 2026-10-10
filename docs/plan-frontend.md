@@ -1,6 +1,6 @@
 # Plan — Cliente SPA de ajedrez (Vue 3 + TypeScript)
 
-Estado: **Fase 2 en curso** · Último hito completado: **H1 Autenticación**.
+Estado: **Fase 2 en curso** · Último hito completado: **H2 Matchmaking**.
 Ubicación: `client/chess-client/`.
 
 ## Objetivo
@@ -36,7 +36,7 @@ ni resultado. Envía movimientos y renderiza eventos.
 ```
 client/chess-client/src/
   app/        # arranque (main.ts) y router
-  features/   # negocio en primer nivel: auth, lobby, partida, historial, perfil, ranking
+  features/   # negocio en primer nivel: auth, matchmaking, partida, historial, perfil, ranking
   shared/     # bff/ (HTTP), i18n/, stores/ (tema, sesión), components/
   styles/     # tokens.css + base.css + components/*.css
 ```
@@ -49,7 +49,7 @@ Cada feature aísla UI, estado, tipos y acceso a API. Sin `components/`,
 - Auth: `/api/auth/{register,login,me,logout,logout-todo,cambiar-contrasena}`.
   `login` devuelve `{ token, expiraEn, usuario }`. Errores `4xx` = `{ error }`.
 - Partidas: `/api/partidas/{historial,{id},{id}/replay}`.
-- Matchmaking: `/api/matchmaking/{request,cancel,status}`.
+- Matchmaking: `/api/matchmaking/{catalogos,request,cancel,status}`.
 - Clasificación: `/api/clasificacion/{mia,usuario/{id}}`.
 - Estadísticas: `/api/estadisticas/{mias,ranking/{tipo}}` (`tipo` vacío o `elo`).
 - Logros: `/api/logros`. Salud: `/health`, `/health/model`.
@@ -62,7 +62,8 @@ Cada feature aísla UI, estado, tipos y acceso a API. Sin `components/`,
 ### Cambios propuestos al BFF (no hacks)
 
 1. **Catálogos de matchmaking** (tipos / modalidades / configuraciones) para
-   poblar el formulario sin valores cableados.
+   poblar el formulario sin valores cableados. **Hecho en H2**:
+   `GET /api/matchmaking/catalogos`.
 2. **Evento SignalR `EmparejamientoEncontrado`** para eliminar el polling a
    `/api/matchmaking/status` (MVP: polling; mejora: evento).
 
@@ -72,7 +73,7 @@ Cada feature aísla UI, estado, tipos y acceso a API. Sin `components/`,
 |------|---------|--------|
 | **H0** Andamiaje | Scaffold Vite+Vue+TS strict, sistema Nothing (tokens + base + componentes), shell + tema, `shared/bff` (config + http), i18n es/en con toggle, router, test base | **Hecho** |
 | **H1** Autenticación | `features/auth`: registro, login, `me`, logout y logout-todo, cambiar contraseña; store de sesión; guard de router; cierre ante `401`/`SesionRevocada` | **Hecho** |
-| **H2** Matchmaking | `features/matchmaking`: formulario con catálogos, solicitar / cancelar / estado, polling; enlace a la partida al emparejar | Pendiente |
+| **H2** Matchmaking | `features/matchmaking`: formulario con catálogos, solicitar / cancelar / estado, polling; enlace a la partida al emparejar | **Hecho** |
 | **H3** Partida tiempo real | `features/partida`: tablero `ajedrez-nothing.html` en SFC, piezas SVG, coordenadas y notación; hub SignalR (`/hubs/chess`), movimientos, reloj, fin de partida, abandono/reconexión | Pendiente |
 | **H4** Historial + replay | `features/historial`: listado, detalle y replay | Pendiente |
 | **H5** Perfil/stats/Elo/logros/ranking | `features/perfil`, `features/ranking`: estadísticas, Elo, logros, rankings | Pendiente |
@@ -96,6 +97,52 @@ Decisión de transporte: `chess:sesion-revocada` solo se dispara en un `401`
 
 El guard de router protege todo salvo `meta.publica` (`/login`) y redirige al
 login con `?destino=`; con sesión activa, `/login` vuelve a la sala.
+
+## H2 — notas de implementación
+
+**BFF (cambio aprobado, no hack).** `GET /api/matchmaking/catalogos`
+(autenticado) devuelve `{ tiposPartida, modalidadesPartida, configuraciones }`
+con `{id, descripcion}` y, por configuración,
+`{id, tiempoInicial, incremento, idModalidadTiempo, modalidadTiempo}`. Piezas
+nuevas: `ICatalogoRepository` (Application) + `CatalogoRepository` (Infrastructure,
+EF `AsNoTracking`, `Estatus == 1`) + caso de uso `ConsultarCatalogosMatchmaking`
++ endpoint delgado. Verificado en vivo.
+
+**Canonicalización de configuraciones.** `ConfiguracionPartida` admite filas
+duplicadas con la misma combinación `(TiempoInicial, Incremento,
+IdModalidadTiempo)` y distinto `Id` (los datos de desarrollo tienen 80 filas del
+mismo combo `(600, 0, Bullet)`). Como el cruce exige igualdad exacta de
+`IdConfiguracionPartida`, el catálogo devuelve **un representante canónico por
+combinación (el `Id` mínimo)**, para que el cliente ofrezca una sola opción y el
+cruce sea determinista. Los `Id` de configuraciones que referencian partidas
+antiguas ya no existen: ruido de datos preexistente, fuera del alcance de H2.
+
+**Contrato verificado.** `POST /api/matchmaking/request` → `201
+{solicitud:{idSolicitud, estado, fechaSolicitud, fechaAtencion, idPartida},
+emparejamiento:{idPartida, idOponente, color} | null}`; `GET /status` → `200
+{solicitud}` o `404` si no hay solicitud (el cliente lo trata como `null`);
+`POST /cancel` idempotente. Los estados del enum llegan como `Pendiente`,
+`Emparejada`, `Cancelada`; el color del enum `Color` de dominio llega como
+`White`/`Black` (no traducido).
+
+**Cliente.** `shared/bff/matchmaking.ts` (transporte tipado),
+`shared/stores/matchmaking.ts` (catálogos, selección, solicitud; sin temporizador
+ni router) y `features/matchmaking/SalaView.vue` (formulario con `<optgroup>` por
+modalidad de tiempo, estado de espera con cronómetro y cancelación, sondeo cada
+2,5 s a `/status`, navegación a `/partida/:id` al emparejar). Al entrar, la sala
+sincroniza el estado y, si hay una solicitud pendiente, reanuda el sondeo; si ya
+está emparejada, navega. `features/partida/PartidaView.vue` es el marcador
+provisional de H3.
+
+**Idioma.** `ritmo.rapida/clasica` localizan las modalidades de tiempo del
+catálogo (que llegan en español del BFF); las no conocidas se muestran tal cual.
+Los mensajes de error 4xx del servidor se muestran sin traducir (contenido del
+BFF), salvo el fallo de red, que usa `sala.errorRed`.
+
+**Desviación aplazada.** La notificación SignalR `EmparejamientoEncontrado`
+(propuesta #2) sigue pendiente; el MVP usa sondeo. El sondeo vive en la vista,
+así que salir de la sala lo detiene (la solicitud sigue en el servidor y se
+retoma al volver).
 
 ## Pruebas
 
