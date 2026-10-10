@@ -49,6 +49,13 @@ public sealed class UsuarioRepository : IUsuarioRepository
                     && u.IdEstadoUsuario == ParametrosAplicacion.IdEstadoUsuarioActivo,
                 ct);
 
+    public Task ActualizarHashAsync(int idUsuario, string nuevoHash, CancellationToken ct = default) =>
+        _db.Usuarios
+            .Where(u => u.Id == idUsuario)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.ContrasenaHash, nuevoHash)
+                .SetProperty(u => u.FechaModificacion, DateTime.UtcNow), ct);
+
     public async Task<int> AgregarAsync(UsuarioDatos usuario, CancellationToken ct = default)
     {
         var entidad = new UsuarioEntity

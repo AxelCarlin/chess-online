@@ -18,6 +18,12 @@ public interface IUsuarioRepository
     /// </summary>
     Task<bool> EstaActivoAsync(int idUsuario, CancellationToken ct = default);
 
+    /// <summary>
+    /// Actualiza el hash de la contraseña del usuario y su fecha de modificación.
+    /// No valida la contraseña anterior: esa regla vive en el caso de uso.
+    /// </summary>
+    Task ActualizarHashAsync(int idUsuario, string nuevoHash, CancellationToken ct = default);
+
     /// <summary>Crea el usuario y devuelve el Id asignado.</summary>
     Task<int> AgregarAsync(UsuarioDatos usuario, CancellationToken ct = default);
 }

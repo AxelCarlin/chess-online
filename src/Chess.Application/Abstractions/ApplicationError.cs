@@ -17,6 +17,9 @@ public enum ErrorCode
     CorreoOcupado,
     CredencialesInvalidas,
 
+    /// <summary>La contraseña actual no coincide con la almacenada (cambio de contraseña, Ronda U).</summary>
+    ContrasenaActualIncorrecta,
+
     // ── Emparejamiento ─────────────────────────────────────────────────────
     EmparejamientoNoEncontrado,
     SolicitudDuplicada,

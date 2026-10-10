@@ -46,6 +46,7 @@ builder.Services.AddScoped<IniciarSesion>();
 builder.Services.AddScoped<RegistrarSesion>();
 builder.Services.AddScoped<CerrarSesion>();
 builder.Services.AddScoped<CerrarTodasLasSesiones>();
+builder.Services.AddScoped<CambiarContrasena>();
 
 // ---------- Matchmaking persistente (Fase 10) ----------
 // Casos de uso del flujo: solicitar (insert + cruce), cancelar y consultar.

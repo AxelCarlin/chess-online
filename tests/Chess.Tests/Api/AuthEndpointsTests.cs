@@ -345,6 +345,101 @@ public sealed class AuthEndpointsTests : IClassFixture<ApiPruebaFactory>
             (await cliente.PostAsync("/api/auth/logout-todo", content: null)).StatusCode);
     }
 
+    // ---- Ronda U: cambio de contraseña ----
+
+    [Fact]
+    public async Task Cambiar_contrasena_con_actual_incorrecta_devuelve_400()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correo));
+            var token = await LoginAsync(cliente, correo);
+
+            var respuesta = await PostJsonConTokenAsync(cliente, "/api/auth/cambiar-contrasena", token,
+                new { contrasenaActual = "no-es-la-actual", contrasenaNueva = "clave-Nueva#2" });
+
+            Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
+            // El token actual sigue siendo válido: el cambio no ocurrió.
+            Assert.Equal(HttpStatusCode.OK, (await ConTokenAsync(cliente, "/api/auth/me", token)).StatusCode);
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    [Fact]
+    public async Task Cambiar_contrasena_con_nueva_invalida_devuelve_400()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correo));
+            var token = await LoginAsync(cliente, correo);
+
+            var respuesta = await PostJsonConTokenAsync(cliente, "/api/auth/cambiar-contrasena", token,
+                new { contrasenaActual = "clave-#Segura1", contrasenaNueva = "corta" });
+
+            Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    [Fact]
+    public async Task Cambiar_contrasena_revoca_todos_los_tokens_y_emite_uno_nuevo()
+    {
+        var correo = CorreoUnico();
+        using var cliente = CrearCliente();
+        try
+        {
+            await cliente.PostAsJsonAsync("/api/auth/register", DatosRegistro(correo));
+            var viejo1 = await LoginAsync(cliente, correo);
+            var viejo2 = await LoginAsync(cliente, correo);
+
+            var respuesta = await PostJsonConTokenAsync(cliente, "/api/auth/cambiar-contrasena", viejo1,
+                new { contrasenaActual = "clave-#Segura1", contrasenaNueva = "clave-Nueva#2" });
+            Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+            var nuevo = (await respuesta.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("token").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(nuevo));
+
+            // Los tokens anteriores (en ambos dispositivos) quedan revocados.
+            Assert.Equal(HttpStatusCode.Unauthorized, (await ConTokenAsync(cliente, "/api/auth/me", viejo1)).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await ConTokenAsync(cliente, "/api/auth/me", viejo2)).StatusCode);
+            // El token nuevo del dispositivo actual funciona.
+            Assert.Equal(HttpStatusCode.OK, (await ConTokenAsync(cliente, "/api/auth/me", nuevo!)).StatusCode);
+
+            // La contraseña nueva permite iniciar sesión; la antigua ya no.
+            var loginNueva = await cliente.PostAsJsonAsync("/api/auth/login",
+                new { correo, contrasena = "clave-Nueva#2" });
+            Assert.Equal(HttpStatusCode.OK, loginNueva.StatusCode);
+            var loginVieja = await cliente.PostAsJsonAsync("/api/auth/login",
+                new { correo, contrasena = "clave-#Segura1" });
+            Assert.Equal(HttpStatusCode.Unauthorized, loginVieja.StatusCode);
+        }
+        finally
+        {
+            await LimpiarUsuariosAsync(correo);
+        }
+    }
+
+    [Fact]
+    public async Task Cambiar_contrasena_sin_token_devuelve_401()
+    {
+        using var cliente = CrearCliente();
+
+        var respuesta = await cliente.PostAsJsonAsync("/api/auth/cambiar-contrasena",
+            new { contrasenaActual = "x", contrasenaNueva = "clave-Nueva#2" });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, respuesta.StatusCode);
+    }
+
     [Fact]
     public async Task Me_sin_token_devuelve_401()
     {
@@ -484,6 +579,13 @@ public sealed class AuthEndpointsTests : IClassFixture<ApiPruebaFactory>
     private static Task<HttpResponseMessage> PostConTokenAsync(HttpClient cliente, string ruta, string token)
     {
         var peticion = new HttpRequestMessage(HttpMethod.Post, ruta);
+        peticion.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return cliente.SendAsync(peticion);
+    }
+
+    private static Task<HttpResponseMessage> PostJsonConTokenAsync<T>(HttpClient cliente, string ruta, string token, T cuerpo)
+    {
+        var peticion = new HttpRequestMessage(HttpMethod.Post, ruta) { Content = JsonContent.Create(cuerpo) };
         peticion.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return cliente.SendAsync(peticion);
     }

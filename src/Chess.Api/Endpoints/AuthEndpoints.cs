@@ -16,6 +16,8 @@ public static class AuthEndpoints
 
     public sealed record IniciarSesionPeticion(string Correo, string Contrasena);
 
+    public sealed record CambiarContrasenaPeticion(string ContrasenaActual, string ContrasenaNueva);
+
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var grupo = app.MapGroup("/api/auth");
@@ -108,6 +110,46 @@ public static class AuthEndpoints
 
             await caso.EjecutarAsync(new CerrarTodasLasSesionesCommand(idUsuario.Value), ct);
             return Results.NoContent();
+        }).RequireAuthorization();
+
+        // Ronda U: cambio de contraseña. Verifica la actual, hashea la nueva y
+        // revoca TODAS las sesiones (lógica en el caso de uso). El dispositivo
+        // actual recibe un token nuevo para no expulsar a quien cambió la clave.
+        grupo.MapPost("/cambiar-contrasena", async (
+            CambiarContrasenaPeticion peticion,
+            HttpContext http,
+            CambiarContrasena caso,
+            RegistrarSesion sesiones,
+            JwtService jwt,
+            CancellationToken ct) =>
+        {
+            var idUsuario = http.User.ObtenerIdUsuario();
+            if (idUsuario is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            var resultado = await caso.EjecutarAsync(
+                new CambiarContrasenaCommand(idUsuario.Value, peticion.ContrasenaActual, peticion.ContrasenaNueva), ct);
+
+            if (resultado.IsFailure)
+            {
+                return Results.BadRequest(new { error = resultado.Error!.Value.Message });
+            }
+
+            // Las sesiones quedaron revocadas (incluida la actual): se emite y
+            // registra una sesión nueva con el mismo patrón que el login.
+            var token = jwt.GenerarToken(resultado.Value!);
+            var agente = http.Request.Headers.UserAgent.ToString();
+            await sesiones.EjecutarAsync(new RegistrarSesionCommand(
+                resultado.Value!.Id,
+                token.Jti,
+                FechaInicio: DateTime.UtcNow,
+                FechaExpiracion: token.ExpiraEn,
+                DireccionIp: http.Connection.RemoteIpAddress?.ToString(),
+                AgenteUsuario: agente.Length > 500 ? agente[..500] : agente), ct);
+
+            return Results.Ok(new { token = token.Token, expiraEn = token.ExpiraEn });
         }).RequireAuthorization();
 
         return app;

@@ -44,6 +44,17 @@ public sealed class FakeUsuarioRepository : IUsuarioRepository
             && u.Estatus == 1
             && u.IdEstadoUsuario == ParametrosAplicacion.IdEstadoUsuarioActivo));
 
+    public Task ActualizarHashAsync(int idUsuario, string nuevoHash, CancellationToken ct = default)
+    {
+        var indice = Usuarios.FindIndex(u => u.Id == idUsuario);
+        if (indice >= 0)
+        {
+            Usuarios[indice] = Usuarios[indice] with { ContrasenaHash = nuevoHash };
+        }
+
+        return Task.CompletedTask;
+    }
+
     public Task<int> AgregarAsync(UsuarioDatos usuario, CancellationToken ct = default)
     {
         var id = usuario.Id == 0 ? _siguienteId++ : usuario.Id;
@@ -56,6 +67,51 @@ public sealed class FakeUsuarioRepository : IUsuarioRepository
         Usuarios.Add(new UsuarioDatos(id, "Usuario " + id, correo, contrasenaHash, 1, 1));
         _siguienteId = Math.Max(_siguienteId, id + 1);
         return this;
+    }
+}
+
+/// <summary>Fake en memoria de <see cref="ISesionUsuarioRepository"/> (Ronda U).</summary>
+public sealed class FakeSesionUsuarioRepository : ISesionUsuarioRepository
+{
+    public List<SesionUsuarioDatos> Sesiones { get; } = [];
+
+    /// <summary>jtis cerrados (marca inactiva en memoria).</summary>
+    public HashSet<string> Cerradas { get; } = [];
+
+    public Task AgregarAsync(SesionUsuarioDatos sesion, CancellationToken ct = default)
+    {
+        Sesiones.Add(sesion);
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> SesionActivaAsync(string jti, int idUsuario, CancellationToken ct = default) =>
+        Task.FromResult(Sesiones.Any(s =>
+            s.Token == jti && s.IdUsuario == idUsuario && !Cerradas.Contains(s.Token)));
+
+    public Task<int> CerrarPorJtiAsync(string jti, int idUsuario, CancellationToken ct = default)
+    {
+        var afectadas = Sesiones.Count(s => s.Token == jti && s.IdUsuario == idUsuario && Cerradas.Add(s.Token));
+        return Task.FromResult(afectadas);
+    }
+
+    public Task<int> CerrarTodasAsync(int idUsuario, CancellationToken ct = default)
+    {
+        var afectadas = 0;
+        foreach (var sesion in Sesiones.Where(s => s.IdUsuario == idUsuario))
+        {
+            if (Cerradas.Add(sesion.Token))
+            {
+                afectadas++;
+            }
+        }
+
+        return Task.FromResult(afectadas);
+    }
+
+    public Task<int> LimpiarExpiradasAsync(int idUsuario, DateTime ahora, CancellationToken ct = default)
+    {
+        var eliminadas = Sesiones.RemoveAll(s => s.IdUsuario == idUsuario && s.FechaExpiracion <= ahora);
+        return Task.FromResult(eliminadas);
     }
 }
 
