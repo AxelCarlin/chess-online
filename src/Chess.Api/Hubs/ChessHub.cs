@@ -28,6 +28,7 @@ public sealed class ChessHub : Hub
     public static string NombreGrupoPartida(int idPartida) => $"partida:{idPartida}";
 
     private readonly IRegistroConexionesActivas _registro;
+    private readonly IAbortadorConexiones _abortador;
     private readonly IParticipacionEnPartida _participacion;
     private readonly RealizarMovimiento _realizarMovimiento;
     private readonly ObtenerEstadoPartida _obtenerEstado;
@@ -37,6 +38,7 @@ public sealed class ChessHub : Hub
 
     public ChessHub(
         IRegistroConexionesActivas registro,
+        IAbortadorConexiones abortador,
         IParticipacionEnPartida participacion,
         RealizarMovimiento realizarMovimiento,
         ObtenerEstadoPartida obtenerEstado,
@@ -45,6 +47,7 @@ public sealed class ChessHub : Hub
         Chess.Application.Abstractions.Persistence.IPartidaRepository partidas)
     {
         _registro = registro;
+        _abortador = abortador;
         _participacion = participacion;
         _realizarMovimiento = realizarMovimiento;
         _obtenerEstado = obtenerEstado;
@@ -68,7 +71,13 @@ public sealed class ChessHub : Hub
             return;
         }
 
-        _registro.Agregar(idUsuario.Value, Context.ConnectionId);
+        _registro.Agregar(idUsuario.Value, Context.ConnectionId, Context.User?.ObtenerJti());
+
+        // Ronda U: publica cómo forzar el cierre de esta conexión para que la
+        // revocación de sesión alcance a las conexiones ya establecidas (la
+        // autenticación solo corre en el handshake).
+        _abortador.Registrar(Context.ConnectionId, Context.Abort);
+
         await base.OnConnectedAsync().ConfigureAwait(false);
     }
 
@@ -85,6 +94,7 @@ public sealed class ChessHub : Hub
         }
 
         _registro.Quitar(Context.ConnectionId);
+        _abortador.Quitar(Context.ConnectionId);
 
         if (idUsuario is not null)
         {

@@ -80,6 +80,30 @@ public sealed class SignalRConexionTests : IClassFixture<ApiPruebaFactory>
     private IRegistroConexionesActivas ResolverRegistro() =>
         _fabrica.Services.GetRequiredService<IRegistroConexionesActivas>();
 
+    /// <summary>Segundo (o enésimo) login del mismo usuario: otra sesión con jti distinto.</summary>
+    private static async Task<string> LoginAsync(HttpClient cliente, string correo)
+    {
+        var login = await cliente.PostAsJsonAsync("/api/auth/login",
+            new { correo, contrasena = "clave-#Segura1" });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        return (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+    }
+
+    private async Task<HttpResponseMessage> PostConTokenAsync(
+        HttpClient cliente, string ruta, string token, object? cuerpo = null)
+    {
+        var peticion = new HttpRequestMessage(HttpMethod.Post, ruta)
+        {
+            Headers = { Authorization = new AuthenticationHeaderValue("Bearer", token) },
+        };
+        if (cuerpo is not null)
+        {
+            peticion.Content = JsonContent.Create(cuerpo);
+        }
+
+        return await cliente.SendAsync(peticion);
+    }
+
     /// <summary>
     /// Cliente oficial de SignalR sobre el TestServer (transporte LongPolling,
     /// el mismo protocolo y autenticación que en WebSocket). El token viaja como
@@ -512,6 +536,155 @@ public sealed class SignalRConexionTests : IClassFixture<ApiPruebaFactory>
 
             await c1.DisposeAsync();
             await c2.DisposeAsync();
+        }
+        finally
+        {
+            await LimpiarAsync(correos: [correo]);
+        }
+    }
+
+    // ---- Ronda U: la revocación de sesión cierra las conexiones vivas ----
+
+    [Fact]
+    public async Task Logout_cierra_la_conexion_signalr_de_la_sesion()
+    {
+        var correo = CorreoUnico();
+        using var cliente = _fabrica.CreateClient();
+        try
+        {
+            var (id, token) = await RegistrarYAutenticarAsync(cliente, correo);
+            var registro = ResolverRegistro();
+
+            await using var conexion = CrearConexion(token);
+            await conexion.StartAsync();
+            await EsperarHastaAsync(() => registro.TieneConexiones(id));
+
+            var logout = await PostConTokenAsync(cliente, "/api/auth/logout", token);
+            Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+
+            // El servidor fuerza el cierre: el cliente pasa a Disconnected y el
+            // registro en memoria deja de tener la conexión.
+            await EsperarHastaAsync(() => conexion.State == HubConnectionState.Disconnected);
+            await EsperarHastaAsync(() => !registro.TieneConexiones(id));
+        }
+        finally
+        {
+            await LimpiarAsync(correos: [correo]);
+        }
+    }
+
+    [Fact]
+    public async Task Logout_de_una_sesion_no_cierra_las_conexiones_de_otra_sesion_del_mismo_usuario()
+    {
+        var correo = CorreoUnico();
+        using var cliente = _fabrica.CreateClient();
+        try
+        {
+            var (id, token1) = await RegistrarYAutenticarAsync(cliente, correo);
+            var token2 = await LoginAsync(cliente, correo);
+            var registro = ResolverRegistro();
+
+            await using var c1 = CrearConexion(token1);
+            await using var c2 = CrearConexion(token2);
+            await c1.StartAsync();
+            await c2.StartAsync();
+            await EsperarHastaAsync(() => registro.ObtenerConnectionIds(id).Count == 2);
+
+            Assert.Equal(HttpStatusCode.NoContent,
+                (await PostConTokenAsync(cliente, "/api/auth/logout", token1)).StatusCode);
+
+            // Solo cae la conexión de la sesión (jti) revocada.
+            await EsperarHastaAsync(() => c1.State == HubConnectionState.Disconnected);
+            Assert.Equal(HubConnectionState.Connected, c2.State);
+            await EsperarHastaAsync(() => registro.ObtenerConnectionIds(id).Count == 1);
+        }
+        finally
+        {
+            await LimpiarAsync(correos: [correo]);
+        }
+    }
+
+    [Fact]
+    public async Task Logout_todo_cierra_todas_las_conexiones_del_usuario()
+    {
+        var correo = CorreoUnico();
+        using var cliente = _fabrica.CreateClient();
+        try
+        {
+            var (id, token1) = await RegistrarYAutenticarAsync(cliente, correo);
+            var token2 = await LoginAsync(cliente, correo);
+            var registro = ResolverRegistro();
+
+            await using var c1 = CrearConexion(token1);
+            await using var c2 = CrearConexion(token2);
+            await c1.StartAsync();
+            await c2.StartAsync();
+            await EsperarHastaAsync(() => registro.ObtenerConnectionIds(id).Count == 2);
+
+            Assert.Equal(HttpStatusCode.NoContent,
+                (await PostConTokenAsync(cliente, "/api/auth/logout-todo", token1)).StatusCode);
+
+            await EsperarHastaAsync(() => c1.State == HubConnectionState.Disconnected
+                && c2.State == HubConnectionState.Disconnected);
+            await EsperarHastaAsync(() => !registro.TieneConexiones(id));
+        }
+        finally
+        {
+            await LimpiarAsync(correos: [correo]);
+        }
+    }
+
+    [Fact]
+    public async Task Logout_todo_no_cierra_las_conexiones_de_otro_usuario()
+    {
+        var correoA = CorreoUnico();
+        var correoB = CorreoUnico();
+        using var cliente = _fabrica.CreateClient();
+        try
+        {
+            var (_, tokenA) = await RegistrarYAutenticarAsync(cliente, correoA);
+            var (idB, tokenB) = await RegistrarYAutenticarAsync(cliente, correoB);
+            var registro = ResolverRegistro();
+
+            await using var cA = CrearConexion(tokenA);
+            await using var cB = CrearConexion(tokenB);
+            await cA.StartAsync();
+            await cB.StartAsync();
+            await EsperarHastaAsync(() => registro.TieneConexiones(idB));
+
+            Assert.Equal(HttpStatusCode.NoContent,
+                (await PostConTokenAsync(cliente, "/api/auth/logout-todo", tokenA)).StatusCode);
+
+            await EsperarHastaAsync(() => cA.State == HubConnectionState.Disconnected);
+            // Las conexiones del otro usuario no se tocan.
+            Assert.Equal(HubConnectionState.Connected, cB.State);
+        }
+        finally
+        {
+            await LimpiarAsync(correos: [correoA, correoB]);
+        }
+    }
+
+    [Fact]
+    public async Task Cambiar_contrasena_cierra_las_conexiones_del_usuario()
+    {
+        var correo = CorreoUnico();
+        using var cliente = _fabrica.CreateClient();
+        try
+        {
+            var (id, token) = await RegistrarYAutenticarAsync(cliente, correo);
+            var registro = ResolverRegistro();
+
+            await using var conexion = CrearConexion(token);
+            await conexion.StartAsync();
+            await EsperarHastaAsync(() => registro.TieneConexiones(id));
+
+            var respuesta = await PostConTokenAsync(cliente, "/api/auth/cambiar-contrasena", token,
+                new { contrasenaActual = "clave-#Segura1", contrasenaNueva = "clave-Nueva#2" });
+            Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+
+            await EsperarHastaAsync(() => conexion.State == HubConnectionState.Disconnected);
+            await EsperarHastaAsync(() => !registro.TieneConexiones(id));
         }
         finally
         {

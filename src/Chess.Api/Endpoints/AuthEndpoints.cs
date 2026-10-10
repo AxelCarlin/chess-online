@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Chess.Api.Auth;
+using Chess.Api.Realtime;
 using Chess.Application.Abstractions;
 using Chess.Application.CasosDeUso.Usuarios;
 
@@ -85,8 +86,13 @@ public static class AuthEndpoints
             })).RequireAuthorization();
 
         // Ronda U: cierra la sesión actual (el jti del token presentado). El token
-        // deja de valer de inmediato aunque siga firmado y vigente.
-        grupo.MapPost("/logout", async (HttpContext http, CerrarSesion caso, CancellationToken ct) =>
+        // deja de valer de inmediato aunque siga firmado y vigente, y se cierran
+        // las conexiones SignalR de esa misma sesión.
+        grupo.MapPost("/logout", async (
+            HttpContext http,
+            CerrarSesion caso,
+            IServicioRevocacionSesion revocacion,
+            CancellationToken ct) =>
         {
             var idUsuario = http.User.ObtenerIdUsuario();
             var jti = http.User.ObtenerJti();
@@ -96,11 +102,17 @@ public static class AuthEndpoints
             }
 
             await caso.EjecutarAsync(new CerrarSesionCommand(idUsuario.Value, jti), ct);
+            await revocacion.CerrarSesionAsync(idUsuario.Value, jti, MotivoRevocacionSesion.SesionCerrada, ct);
             return Results.NoContent();
         }).RequireAuthorization();
 
-        // Ronda U: cierra todas las sesiones del usuario autenticado.
-        grupo.MapPost("/logout-todo", async (HttpContext http, CerrarTodasLasSesiones caso, CancellationToken ct) =>
+        // Ronda U: cierra todas las sesiones del usuario autenticado y todas sus
+        // conexiones SignalR vivas.
+        grupo.MapPost("/logout-todo", async (
+            HttpContext http,
+            CerrarTodasLasSesiones caso,
+            IServicioRevocacionSesion revocacion,
+            CancellationToken ct) =>
         {
             var idUsuario = http.User.ObtenerIdUsuario();
             if (idUsuario is null)
@@ -109,17 +121,20 @@ public static class AuthEndpoints
             }
 
             await caso.EjecutarAsync(new CerrarTodasLasSesionesCommand(idUsuario.Value), ct);
+            await revocacion.CerrarTodasAsync(idUsuario.Value, MotivoRevocacionSesion.TodasLasSesiones, ct);
             return Results.NoContent();
         }).RequireAuthorization();
 
         // Ronda U: cambio de contraseña. Verifica la actual, hashea la nueva y
-        // revoca TODAS las sesiones (lógica en el caso de uso). El dispositivo
-        // actual recibe un token nuevo para no expulsar a quien cambió la clave.
+        // revoca TODAS las sesiones (lógica en el caso de uso). Las conexiones
+        // SignalR vivas se cierran; el dispositivo actual recibe un token nuevo
+        // para reconectar sin volver a introducir la contraseña.
         grupo.MapPost("/cambiar-contrasena", async (
             CambiarContrasenaPeticion peticion,
             HttpContext http,
             CambiarContrasena caso,
             RegistrarSesion sesiones,
+            IServicioRevocacionSesion revocacion,
             JwtService jwt,
             CancellationToken ct) =>
         {
@@ -137,8 +152,11 @@ public static class AuthEndpoints
                 return Results.BadRequest(new { error = resultado.Error!.Value.Message });
             }
 
-            // Las sesiones quedaron revocadas (incluida la actual): se emite y
-            // registra una sesión nueva con el mismo patrón que el login.
+            // Todas las sesiones quedaron revocadas, incluida la actual: se cierran
+            // sus conexiones SignalR y se emite y registra una sesión nueva con el
+            // mismo patrón que el login.
+            await revocacion.CerrarTodasAsync(idUsuario.Value, MotivoRevocacionSesion.ContrasenaCambiada, ct);
+
             var token = jwt.GenerarToken(resultado.Value!);
             var agente = http.Request.Headers.UserAgent.ToString();
             await sesiones.EjecutarAsync(new RegistrarSesionCommand(

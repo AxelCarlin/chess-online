@@ -9,8 +9,13 @@ namespace Chess.Api.Realtime;
 /// </summary>
 public interface IRegistroConexionesActivas
 {
-    /// <summary>Registra una conexión para un usuario autenticado.</summary>
-    void Agregar(int idUsuario, string connectionId);
+    /// <summary>
+    /// Registra una conexión para un usuario autenticado. <paramref name="jti"/>
+    /// es el identificador de la sesión (claim jti del JWT) que abrió la
+    /// conexión; permite cerrar solo las conexiones de una sesión concreta
+    /// (Ronda U). Puede ser nulo si el token no lo aportara.
+    /// </summary>
+    void Agregar(int idUsuario, string connectionId, string? jti = null);
 
     /// <summary>
     /// Retira una conexión (y sus grupos). Devuelve el id del usuario al que
@@ -20,6 +25,13 @@ public interface IRegistroConexionesActivas
 
     /// <summary>Connection ids activos de un usuario (puede ser vacío).</summary>
     IReadOnlyCollection<string> ObtenerConnectionIds(int idUsuario);
+
+    /// <summary>
+    /// Connection ids activos de un usuario asociados a una sesión (jti)
+    /// concreta. Base del cierre selectivo en el "logout" de un solo
+    /// dispositivo (Ronda U).
+    /// </summary>
+    IReadOnlyCollection<string> ObtenerConnectionIdsPorJti(int idUsuario, string jti);
 
     /// <summary>Usuarios con al menos una conexión activa.</summary>
     IReadOnlyCollection<int> ObtenerUsuariosConectados();

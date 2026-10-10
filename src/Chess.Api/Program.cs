@@ -187,6 +187,9 @@ builder.Services.AddCors(opciones =>
 builder.Services.AddSignalR();
 // Conexiones activas: estado del proceso en memoria, nunca persistido.
 builder.Services.AddSingleton<IRegistroConexionesActivas, RegistroConexionesActivas>();
+// Ronda U: cierre forzado de conexiones SignalR vivas al revocar una sesión.
+builder.Services.AddSingleton<IAbortadorConexiones, AbortadorConexiones>();
+builder.Services.AddSingleton<IServicioRevocacionSesion, ServicioRevocacionSesion>();
 // Validación mínima para asociar una conexión a un grupo de partida.
 builder.Services.AddScoped<IParticipacionEnPartida, ParticipacionEnPartida>();
 
