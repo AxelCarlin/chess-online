@@ -23,7 +23,4 @@ public sealed record LogroDatos
 
     /// <summary>Fecha en que fue desbloqueado.</summary>
     public DateTime? FechaDesbloqueo { get; init; }
-
-    /// <summary>Indica si el logro está activo/reciente.</summary>
-    public bool EstaActivo { get; init; }
 }

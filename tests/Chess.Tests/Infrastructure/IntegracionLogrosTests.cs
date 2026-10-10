@@ -10,13 +10,12 @@ namespace Chess.Tests.Infrastructure;
 /// <summary>
 /// Integración del repositorio de logros/rachas (mejora M1): el upsert de
 /// <c>LogroUsuario</c> es idempotente y seguro en concurrencia fuera del lock
-/// de la liquidación Elo, y <c>VerificarLogroAsync</c> resuelve por IdLogro.
+/// de la liquidación Elo.
 /// </summary>
 [Collection("Postgres")]
 public class IntegracionLogrosTests
 {
     // Ids de los logros sembrados usados por las aserciones.
-    private const int LogroJugarPrimera = 1;
     private const int LogroGanarPrimera = 3;
     private const int LogroGanarDiez = 4;
 
@@ -108,30 +107,6 @@ public class IntegracionLogrosTests
             using var lectura = _fixture.CrearScope();
             var d = lectura.ServiceProvider.GetRequiredService<ChessDbContext>();
             Assert.Equal(6, await d.LogrosUsuario.CountAsync(lu => lu.IdUsuario == idUsuario));
-        }
-        finally
-        {
-            await PruebasDatos.LimpiarAsync(db, idsUsuarios: [idUsuario]);
-        }
-    }
-
-    [Fact]
-    public async Task Verificar_logro_resuelve_por_id()
-    {
-        using var scope = _fixture.CrearScope();
-        var db = scope.ServiceProvider.GetRequiredService<ChessDbContext>();
-        var repo = scope.ServiceProvider.GetRequiredService<IEstadisticasRepository>();
-        var idUsuario = await PrepararJugadorAsync(db, jugadas: 1, ganadas: 1, rachaMaxima: 1);
-
-        try
-        {
-            await repo.AplicarLogrosAsync(idUsuario);
-
-            Assert.True(await repo.VerificarLogroAsync(idUsuario, LogroJugarPrimera));
-            Assert.True(await repo.VerificarLogroAsync(idUsuario, LogroGanarPrimera));
-            Assert.False(await repo.VerificarLogroAsync(idUsuario, LogroGanarDiez));
-            Assert.False(await repo.VerificarLogroAsync(idUsuario, 999));
-            Assert.False(await repo.VerificarLogroAsync(int.MaxValue, LogroGanarPrimera));
         }
         finally
         {

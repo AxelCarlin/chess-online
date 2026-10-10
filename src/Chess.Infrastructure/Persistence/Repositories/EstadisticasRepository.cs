@@ -138,15 +138,6 @@ public sealed class EstadisticasRepository : IEstadisticasRepository
         return (resultado, total);
     }
 
-    public Task<bool> VerificarLogroAsync(
-        int idUsuario,
-        int idLogro,
-        CancellationToken ct = default)
-        => _db.LogrosUsuario.AsNoTracking().AnyAsync(lu =>
-            lu.IdUsuario == idUsuario &&
-            lu.IdLogro == idLogro &&
-            lu.FechaObtencion != null, ct);
-
     public Task<List<LogroDatos>> ObtenerLogrosAsync(
         int idUsuario,
         CancellationToken ct = default)
@@ -162,7 +153,6 @@ public sealed class EstadisticasRepository : IEstadisticasRepository
                 Progreso = lu.Progreso,
                 Desbloqueado = lu.FechaObtencion != null,
                 FechaDesbloqueo = lu.FechaObtencion,
-                EstaActivo = lu.Estatus == 1,
             })
             .ToListAsync(ct);
 

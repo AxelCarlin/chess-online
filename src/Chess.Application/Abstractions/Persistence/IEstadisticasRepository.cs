@@ -28,15 +28,6 @@ public interface IEstadisticasRepository
         int pageSize,
         CancellationToken ct = default);
 
-    /// <summary>
-    /// Indica si el usuario ya tiene desbloqueado el logro indicado (comparado
-    /// por <c>IdLogro</c>, no por texto libre).
-    /// </summary>
-    Task<bool> VerificarLogroAsync(
-        int idUsuario,
-        int idLogro,
-        CancellationToken ct = default);
-
     /// <summary>Logros del usuario (desbloqueados y en progreso), para el
     /// endpoint <c>GET /api/logros</c>.</summary>
     Task<List<LogroDatos>> ObtenerLogrosAsync(

@@ -28,13 +28,6 @@ public sealed class FakeEstadisticasRepository : IEstadisticasRepository
         CancellationToken ct = default)
         => Task.FromResult<(List<RankingCategoriaDatos>, int)>((new List<RankingCategoriaDatos>(), 0));
 
-    public Task<bool> VerificarLogroAsync(
-        int idUsuario,
-        int idLogro,
-        CancellationToken ct = default)
-        => Task.FromResult(Logros.TryGetValue(idUsuario, out var logros)
-            && logros.Any(l => l.Id == idLogro && l.Desbloqueado));
-
     public Task<List<LogroDatos>> ObtenerLogrosAsync(
         int idUsuario,
         CancellationToken ct = default)
