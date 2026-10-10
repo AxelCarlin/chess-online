@@ -168,6 +168,7 @@ export const en: Record<ClaveI18n, string> = {
   'perfil.jugador': 'PLAYER',
   'perfil.puntuacion': 'ELO RATING',
   'perfil.desbloqueado': 'UNLOCKED',
+  'perfil.sinDatos': '[no data, min. 5 games]',
 
   'ranking.etiqueta': 'LEADERBOARD',
   'ranking.titulo': 'leaderboard',

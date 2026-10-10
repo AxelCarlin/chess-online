@@ -169,6 +169,7 @@ export const es = {
   'perfil.jugador': 'JUGADOR',
   'perfil.puntuacion': 'PUNTUACIÓN ELO',
   'perfil.desbloqueado': 'DESBLOQUEADO',
+  'perfil.sinDatos': '[sin datos, mín. 5 partidas]',
 
   'ranking.etiqueta': 'CLASIFICACIÓN',
   'ranking.titulo': 'tabla de líderes',
