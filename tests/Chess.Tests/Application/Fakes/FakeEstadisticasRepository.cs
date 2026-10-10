@@ -10,6 +10,12 @@ public sealed class FakeEstadisticasRepository : IEstadisticasRepository
     public Dictionary<int, EstadisticasUsuarioDatos> Estadisticas { get; } = [];
     public Dictionary<int, List<LogroDatos>> Logros { get; } = [];
 
+    /// <summary>Rachas aplicadas por el caso de uso (para aserciones de orquestación).</summary>
+    public List<(int IdUsuario, bool Gano)> Rachas { get; } = [];
+
+    /// <summary>Usuarios a los que se les evaluaron logros (delegación de `DesbloquearLogro`).</summary>
+    public List<int> AplicacionesDeLogros { get; } = [];
+
     public Task<EstadisticasUsuarioDatos?> ObtenerEstadisticasUsuarioAsync(
         int idUsuario,
         CancellationToken ct = default)
@@ -24,7 +30,7 @@ public sealed class FakeEstadisticasRepository : IEstadisticasRepository
 
     public Task<bool> VerificarLogroAsync(
         int idUsuario,
-        string tipoLogro,
+        int idLogro,
         CancellationToken ct = default)
         => Task.FromResult(false);
 
@@ -37,12 +43,18 @@ public sealed class FakeEstadisticasRepository : IEstadisticasRepository
         int idUsuario,
         bool gano,
         CancellationToken ct = default)
-        => Task.CompletedTask;
+    {
+        Rachas.Add((idUsuario, gano));
+        return Task.CompletedTask;
+    }
 
     public Task AplicarLogrosAsync(
         int idUsuario,
         CancellationToken ct = default)
-        => Task.CompletedTask;
+    {
+        AplicacionesDeLogros.Add(idUsuario);
+        return Task.CompletedTask;
+    }
 
     public Task ActualizarDespuesDePartidaAsync(
         int idPartida,

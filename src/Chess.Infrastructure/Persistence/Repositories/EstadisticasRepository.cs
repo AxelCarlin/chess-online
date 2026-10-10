@@ -2,7 +2,6 @@ using Chess.Application.Abstractions.Persistence;
 using Chess.Application.Catalogos;
 using Chess.Application.Contracts;
 using Chess.Infrastructure.Persistence;
-using Chess.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Chess.Infrastructure.Persistence.Repositories;
@@ -141,12 +140,12 @@ public sealed class EstadisticasRepository : IEstadisticasRepository
 
     public Task<bool> VerificarLogroAsync(
         int idUsuario,
-        string tipoLogro,
+        int idLogro,
         CancellationToken ct = default)
         => _db.LogrosUsuario.AsNoTracking().AnyAsync(lu =>
             lu.IdUsuario == idUsuario &&
-            lu.FechaObtencion != null &&
-            lu.IdLogroNavigation.Descripcion == tipoLogro, ct);
+            lu.IdLogro == idLogro &&
+            lu.FechaObtencion != null, ct);
 
     public Task<List<LogroDatos>> ObtenerLogrosAsync(
         int idUsuario,
@@ -221,17 +220,17 @@ public sealed class EstadisticasRepository : IEstadisticasRepository
             [(int)TipoLogro.RachaVictorias] = racha?.ValorMaximo ?? 0,
         };
 
+        // Orden determinista por Id: dos evaluaciones concurrentes adquieren los
+        // bloqueos del upsert en el mismo orden (evita interbloqueos).
         var logros = await _db.Logros.AsNoTracking()
             .Where(l => l.Estatus == 1)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-
-        var existentes = await _db.LogrosUsuario
-            .Where(lu => lu.IdUsuario == idUsuario)
+            .OrderBy(l => l.Id)
+            .Select(l => new { l.Id, l.IdTipoLogro, l.Meta })
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
         var ahora = DateTime.UtcNow;
+        var idSistema = ParametrosAplicacion.IdUsuarioSistema;
 
         foreach (var logro in logros)
         {
@@ -241,38 +240,31 @@ public sealed class EstadisticasRepository : IEstadisticasRepository
             }
 
             var alcanzado = progreso >= logro.Meta;
-            var fila = existentes.FirstOrDefault(lu => lu.IdLogro == logro.Id);
 
-            if (fila is null)
-            {
-                _db.LogrosUsuario.Add(new LogroUsuarioEntity
-                {
-                    Progreso = progreso,
-                    FechaObtencion = alcanzado ? ahora : null,
-                    FechaCreacion = ahora,
-                    Estatus = 1,
-                    IdUsuarioCrea = ParametrosAplicacion.IdUsuarioSistema,
-                    IdUsuario = idUsuario,
-                    IdLogro = logro.Id,
-                });
-                continue;
-            }
-
-            if (progreso > fila.Progreso)
-            {
-                fila.Progreso = progreso;
-            }
-
-            // Desbloqueo único: la fecha se registra una sola vez.
-            if (alcanzado && fila.FechaObtencion is null)
-            {
-                fila.FechaObtencion = ahora;
-                fila.FechaModificacion = ahora;
-                fila.IdUsuarioModifica = ParametrosAplicacion.IdUsuarioSistema;
-            }
+            // Upsert atómico. No basta con leer-y-escribir: fuera del lock de la
+            // liquidación Elo (p. ej. una evaluación directa) dos invocaciones
+            // concurrentes podrían violar el único (IdUsuario, IdLogro). El
+            // ON CONFLICT + GREATEST/COALESCE mantiene la semántica idempotente:
+            // el progreso nunca retrocede y el desbloqueo se fecha una sola vez.
+            await _db.Database.ExecuteSqlInterpolatedAsync($@"
+                INSERT INTO ""LogroUsuario""
+                    (""Progreso"", ""FechaObtencion"", ""FechaCreacion"", ""FechaModificacion"",
+                     ""Estatus"", ""IdUsuarioCrea"", ""IdUsuarioModifica"", ""IdUsuario"", ""IdLogro"")
+                VALUES ({progreso}, {(alcanzado ? ahora : (DateTime?)null)}, {ahora}, {ahora},
+                        1, {idSistema}, {idSistema}, {idUsuario}, {logro.Id})
+                ON CONFLICT (""IdUsuario"", ""IdLogro"") DO UPDATE SET
+                    ""Progreso"" = GREATEST(""LogroUsuario"".""Progreso"", EXCLUDED.""Progreso""),
+                    ""FechaObtencion"" = COALESCE(""LogroUsuario"".""FechaObtencion"", EXCLUDED.""FechaObtencion""),
+                    ""FechaModificacion"" = CASE
+                        WHEN EXCLUDED.""Progreso"" > ""LogroUsuario"".""Progreso""
+                          OR (""LogroUsuario"".""FechaObtencion"" IS NULL
+                              AND EXCLUDED.""FechaObtencion"" IS NOT NULL)
+                        THEN {ahora}
+                        ELSE ""LogroUsuario"".""FechaModificacion""
+                    END,
+                    ""IdUsuarioModifica"" = {idSistema}", ct)
+                .ConfigureAwait(false);
         }
-
-        await _db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
     public async Task ActualizarDespuesDePartidaAsync(

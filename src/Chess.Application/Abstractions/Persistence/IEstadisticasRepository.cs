@@ -28,10 +28,13 @@ public interface IEstadisticasRepository
         int pageSize,
         CancellationToken ct = default);
 
-    /// <summary>Indica si el usuario ya tiene desbloqueado el logro indicado.</summary>
+    /// <summary>
+    /// Indica si el usuario ya tiene desbloqueado el logro indicado (comparado
+    /// por <c>IdLogro</c>, no por texto libre).
+    /// </summary>
     Task<bool> VerificarLogroAsync(
         int idUsuario,
-        string tipoLogro,
+        int idLogro,
         CancellationToken ct = default);
 
     /// <summary>Logros del usuario (desbloqueados y en progreso), para el

@@ -1,0 +1,90 @@
+# Plan de mejora - Fases 16-18 (post-cierre)
+
+## 1. Objetivo
+
+Cerrar las brechas detectadas en la evaluación de cierre de las Fases 16-18
+(Elo, estadísticas/rankings y logros/rachas) para elevar la calidad del
+subsistema sin introducir cambios de esquema invasivos ni alcance ajeno:
+
+1. Cobertura de la capa HTTP (endpoints públicos de lectura).
+2. Tests de las ramas de error de los casos de uso de la Fase 18.
+3. Robustez de la escritura de logros frente a concurrencia fuera del lock Elo.
+4. Exponer `Meta`/`Progreso`/estado de desbloqueo en el contrato de logros.
+5. Herramienta de verificación de seeds sin falsos negativos sobre una base de
+   desarrollo "sucia".
+
+## 2. Decisiones (interrogadas con la skill socratic)
+
+| # | Decisión | Elección y razón |
+|---|---|---|
+| Q1 · Alcance | Incluir endurecimiento operativo | **Sí, acotado**: se endurece `tools/phase5/verify_seed.py`. **No** se agrega logging explícito en la liquidación: ASP.NET registra la excepción no controlada y el mensaje de `LiquidarPartidoFin.LiquidarObligatorioAsync` ya incluye `idPartida`; propagar un `ILogger` a 5 casos de uso no aporta valor material. |
+| Q2 · Contrato de logros | Exponer progreso | **Sí**: `LogroDatos` gana `Id`, `Meta`, `Progreso` y `Desbloqueado` (campos aditivos). |
+| Q3 · `VerificarLogroAsync` | Re-contraer por `IdLogro` | **Sí**: deja de comparar por descripción (texto libre) y mantiene la trazabilidad del plan T18.4. |
+| D1 · Esquema | Sin cambios | El índice único `LogroUsuario (IdUsuario, IdLogro)` ya existe; se reutiliza para el `ON CONFLICT` (defensa en profundidad). |
+
+Contexto que sustenta las decisiones:
+
+- `client/chess-client` es un placeholder vacío: no hay consumidores del payload
+  actual, por lo que enriquecer `LogroDatos` es seguro (y aditivo).
+- `VerificarLogroAsync` no tiene llamadores; endurecerlo no rompe nada.
+- El único `(IdUsuario, IdLogro)` está en la base viva y en el SQL normalizado.
+
+## 3. Fases y tareas
+
+### M1 - Robustez de escritura de logros (Data)
+
+| # | Tarea | Detalle |
+|---|---|---|
+| M1.1 | `AplicarLogrosAsync` con upsert | `INSERT … ON CONFLICT ("IdUsuario","IdLogro") DO UPDATE`; `Progreso = GREATEST(existente, nuevo)`; `FechaObtencion = COALESCE(existente, nuevo)`. Idempotente y seguro fuera del lock del Elo. |
+| M1.2 | `VerificarLogroAsync` por `IdLogro` | Cambia el contrato `(idUsuario, tipoLogro)` → `(idUsuario, idLogro)`. |
+
+Aceptación: comportamiento observable idéntico; sin cambios de esquema; build y
+suite en verde.
+
+Tests (integración PostgreSQL): doble evaluación idempotente; invocación
+concurrente desde dos scopes sin violar el único; regresión de progreso (no
+retrocede).
+
+### M2 - Contrato de logros enriquecido (API) y cobertura
+
+| # | Tarea | Detalle |
+|---|---|---|
+| M2.1 | `LogroDatos` aditivo | `Id`, `Meta`, `Progreso`, `Desbloqueado` junto a `Tipo`, `Descripcion`, `FechaDesbloqueo`, `EstaActivo`. |
+| M2.2 | Proyección con `Meta` | `ObtenerLogrosAsync` incluye `Meta`, `Progreso` y `Desbloqueado`. |
+| M2.3 | Tests de API | `GET /api/logros`, `/api/estadisticas/mias` y `/api/estadisticas/ranking/{tipo}`: 401 sin token, 200 con token, forma del payload. |
+| M2.4 | Tests de casos de uso | Ramas de error de `ObtenerLogrosUsuario`, `ActualizarRachasYLogrosPartida` y delegación de `DesbloquearLogro`. |
+
+Aceptación: cada test puede fallar por la razón correcta; campos aditivos;
+`/api/logros` documentado con progreso.
+
+### M3 - Endurecimiento operativo (opt-in)
+
+| # | Tarea | Detalle |
+|---|---|---|
+| M3.1 | `verify_seed.py` con datos de ejecución | Flag `--permitir-datos-ejecucion` (alias `--allow-dirty`): relaja el conteo de `Usuario` a `>= 1` y reporta las tablas de ejecución como `[INFO]` sin contarlas como fallo. El modo por defecto sigue siendo estricto (seed fresco). |
+
+### M4 - Documentación y cierre
+
+- Actualizar `docs/fase18-logros-rachas.md` (contrato, tests, limitaciones) y
+  `docs/fase17-estadisticas-rankings-historial.md` (shape de `LogroDatos`).
+- Registrar el cambio en este documento (sección de ejecución).
+- Un commit por fase (M1, M2, M3, M4).
+
+## 4. Criterios de aceptación globales
+
+- Build con 0 errores y sin warnings nuevos.
+- Sin cambios de tablas ni columnas (solo reutilización de índices existentes).
+- Suite completa en verde y reproducible; los tests nuevos fallan por la razón
+  correcta (verificado con control negativo donde aplique).
+- `/api/logros` y `/api/estadisticas/mias` cubiertos por tests de contrato.
+- `VerificarLogroAsync` sin dependencia de texto libre.
+- `AplicarLogrosAsync` idempotente y seguro fuera del lock Elo.
+
+## 5. Riesgos y mitigación
+
+| Riesgo | Mitigación |
+|---|---|
+| Tests de API frágiles por estado compartido de la BD | Correos únicos y limpieza con `PruebasDatos.LimpiarAsync` (patrón existente). |
+| Cambio de contrato de logros | Campos aditivos; sin consumidores detectados. |
+| El upsert retrocede progreso o re-fecha logros | `GREATEST` + `COALESCE` con tests explícitos. |
+| Divergencia base viva / SQL normalizado | No hay DDL nuevo; verificación al cierre. |
