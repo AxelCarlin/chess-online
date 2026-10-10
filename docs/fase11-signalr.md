@@ -79,6 +79,22 @@ fase de deslineación; no se configuró ningún proxy Nginx/Cloudflare.
 conexiones futuras, si se necesita, nacerá por la infraestructura (`API`),
 nunca por un `using` hacia SignalR en la capa de casos de uso.
 
+### 11.8 Revocación de sesión sobre conexiones vivas (Ronda U)
+La autenticación JWT del hub solo se evalúa en el handshake: una conexión ya
+establecida de un token revocado seguiría invocando métodos hasta cerrarse. La
+Ronda U (`§10 de plan-mejoras-16-18.md`) lo cierra:
+
+- El registro guarda, además de `ConnectionId → usuario`, el **jti** de la
+  sesión que abrió la conexión, y expone `ObtenerConnectionIdsPorJti`.
+- El hub publica su `Context.Abort` en `IAbortadorConexiones` al conectar y lo
+  retira al desconectar (no se sustituye `HubLifetimeManager`).
+- `IServicioRevocacionSesion` notifica `SesionRevocada` (motivo) y aborta las
+  conexiones de una sesión (`logout`) o de todo el usuario (`logout-todo`,
+  `cambiar-contrasena`). Si la notificación falla, se aborta igualmente.
+
+Límite conocido: registro y abortador son estado del proceso; el escalado
+horizontal requiere un backplane (fuera de alcance).
+
 ## API de esta fase
 
 | Método | Ruta | Protección |
@@ -122,6 +138,11 @@ Usuarios A=416, B=417
 `curl` complementario: negotiate sin token → 401, token inválido → 401,
 `access_token` en query → 200, `Authorization` header → 200. Usuarios de
 prueba eliminados después; la BD quedó como antes de la verificación.
+
+La Ronda U añade 5 tests de revocación al mismo archivo (cierre real sobre
+LongPolling): `Logout` cierra la conexión de su sesión, no las de otra sesión del
+mismo usuario, `logout-todo` cierra todas las del usuario sin tocar las de otro,
+y `cambiar-contrasena` cierra todas las del usuario.
 
 ## Problemas pendientes (transición a la fase real)
 

@@ -252,6 +252,12 @@ de usuario eliminado de R2 pasa de 404 a **401** y el login rechaza cuentas
 inactivas o borradas (commits `1b357e2`, `c79ea18`, `c75678b`); suite final
 **326/326**.
 
+La **Ronda U** (§10 de `plan-mejoras-16-18.md`) añadió la revocación dirigida de
+sesiones sobre `SesionUsuario` (sin cambios de esquema): `logout`,
+`logout-todo` y `cambiar-contrasena` invalidan el jti de inmediato y cierran las
+conexiones SignalR vivas (commits `92c9e73`, `810a996`, `b13c54f`, `18735bf`);
+suite final **358/358**.
+
 ## Verificación
 
 - Build: **0 errores** (2 warnings preexistentes en `PartidaRepository`, ajenos).
@@ -259,5 +265,5 @@ inactivas o borradas (commits `1b357e2`, `c79ea18`, `c75678b`); suite final
 - Seeds aplicados a la base viva; SQL normalizado actualizado; índice único
   aplicado. `tools/phase5/verify_seed.py` refleja los nuevos conteos
   (`TipoRacha = 1`, `TipoLogro = 3`, `Logro = 6`).
-- Tras las mejoras post-cierre (§14): build 0 errores y **326/326** tests verdes;
+- Tras las mejoras post-cierre (§14): build 0 errores y **358/358** tests verdes;
   `verify_seed.py --permitir-datos-ejecucion` pasa sobre la base de desarrollo.

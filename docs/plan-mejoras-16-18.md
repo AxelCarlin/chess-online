@@ -244,3 +244,81 @@ mecanismo. El archivo se restaura (`git checkout`) y la suite vuelve a verde.
 - **Build:** 0 errores; 2 warnings preexistentes (`PartidaRepository`, ajenos).
 - **Tests:** 321 → **326/326** en verde.
 - **Sin cambios de tablas ni columnas.**
+
+## 10. Ronda U - revocación dirigida de sesiones y cierre de conexiones
+
+La Ronda T cerró la coherencia de autenticación para cuentas borradas o
+desactivadas, pero dejó dos brechas explícitas (§9.4): (a) no había revocación
+dirigida —un token robado seguía valiendo hasta 60 min— y (b) las conexiones
+SignalR ya establecidas no se cerraban al revocar. La Ronda U las cierra
+reutilizando la tabla existente `SesionUsuario`, **sin cambios de esquema**.
+
+### 10.1 Decisiones
+
+| # | Decisión | Elección y razón |
+|---|---|---|
+| U-a | Almacenamiento | Reutilizar `SesionUsuario` (esquema database-first, hasta ahora vacía). Sin cambios de tablas ni columnas. |
+| U-b | Qué guarda `Token` | El **jti** del JWT (identificador único, no secreto), nunca el token completo: la base no almacena credenciales usables. |
+| U-c | Dónde revalidar | Extender `OnTokenValidated`: se conserva `EstaActivoAsync` (Ronda T) y se añade `SesionActivaAsync(jti, idUsuario)`. Mismo 401 genérico; cubre la API y el handshake de SignalR. |
+| U-d | Disparadores | `POST /logout` (sesión actual), `POST /logout-todo` (todas) y `POST /cambiar-contrasena` (revoca todas y reemite). |
+| U-e | Cierre de conexiones vivas | El hub publica su `Context.Abort` en `IAbortadorConexiones`; el servicio de revocación notifica `SesionRevocada` y aborta. Se descartó sustituir `DefaultHubLifetimeManager<THub>` (mayor radio de impacto sobre el registro DI) por el delegado directo, que reutiliza el mismo `Context.Abort` ya empleado por el hub. |
+| U-f | Fuera de alcance | Refresh tokens, endpoint de baja/desactivación y backplane multi-nodo (el cierre solo alcanza al proceso actual). |
+
+### 10.2 Tareas y resultado
+
+| # | Tarea | Resultado |
+|---|---|---|
+| U1 | Infraestructura de sesiones | `ISesionUsuarioRepository`/`SesionUsuarioRepository` sobre `SesionUsuario`; `RegistrarSesion` (purga expiradas + inserta); `JwtService.ResultadoToken.Jti`; `ObtenerJti`; `OnTokenValidated` exige sesión activa y vigente. |
+| U2 | Revocación explícita | `CerrarSesion`/`CerrarTodasLasSesiones` + `POST /logout` y `POST /logout-todo` (204; 401 sin token). |
+| U3 | Cambio de contraseña | `ErrorCode.ContrasenaActualIncorrecta`; `CambiarContrasena` verifica la actual, hashea la nueva y revoca todas las sesiones; `POST /cambiar-contrasena` reemite token nuevo. |
+| U4 | Cierre de conexiones SignalR | `IAbortadorConexiones` + jti por conexión en el registro + `IServicioRevocacionSesion`; el hub registra jti/abort al conectar y los retira al desconectar. |
+| U5 | Tests, control negativo y docs | Tests de `RegistrarSesion`; control negativo reproducible; esta sección y notas de fase. |
+
+### 10.3 Endpoints
+
+| Método | Ruta | Protegido | Respuesta |
+|---|---|---|---|
+| POST | `/api/auth/logout` | sí | 204 (revoca la sesión del token) / 401 |
+| POST | `/api/auth/logout-todo` | sí | 204 (revoca todas) / 401 |
+| POST | `/api/auth/cambiar-contrasena` | sí | 200 `{ token, expiraEn }` / 400 (actual incorrecta o nueva inválida) / 401 |
+
+### 10.4 Control negativo reproducible
+
+```bash
+python3 tools/quality/control_negativo_revocacion.py
+```
+
+Neutraliza `SesionUsuarioRepository.SesionActivaAsync` (`Task.FromResult(true)`)
+y exige que fallen los tests de revocación
+(`Token_con_sesion_cerrada_devuelve_401`,
+`Token_con_sesion_expirada_devuelve_401`,
+`Logout_invalida_el_token_actual`,
+`Logout_todo_invalida_todos_los_tokens_del_usuario`); después restaura el archivo
+y exige que pasen. Salida `0` = los tests son sensibles (nunca falso verde).
+
+### 10.5 Límites conocidos
+
+- **Transporte LongPolling**: el cierre se verifica sobre LongPolling (el del
+  cliente oficial en los tests); en WebSocket el mecanismo es el mismo
+  (`HubConnectionContext.Abort`). El cliente recibe `SesionRevocada` antes del
+  cierre; si el envío falla, se aborta igualmente (el cierre es la garantía).
+- **Backplane**: registro y abortador viven en memoria del proceso; el escalado
+  horizontal necesita propagar el cierre entre nodos (fuera de alcance).
+- **Refresh tokens** y endpoint de baja/desactivación: fuera de alcance (U-f).
+- **Coste por petición**: la comprobación de sesión es un lookup por el índice
+  único `SesionUsuario_Token_key`; si crece la carga, cachear con TTL corto.
+
+### 10.6 Estado de ejecución
+
+| Ronda | Commit | Verificación |
+|---|---|---|
+| U1 · Infraestructura de sesiones | `92c9e73` | Login persiste el jti; sesión cerrada/expirada → 401. |
+| U2 · Revocación explícita | `810a996` | `logout` invalida su token sin tocar los demás; `logout-todo` invalida todos y solo los del usuario. |
+| U3 · Cambio de contraseña | `b13c54f` | Revoca todos los tokens, emite uno nuevo y el login con la nueva contraseña funciona. |
+| U4 · Cierre de conexiones SignalR | `18735bf` | Cierre real sobre LongPolling; aislamiento por sesión y entre usuarios. |
+| U5 · Tests, control negativo y docs | este commit | `RegistrarSesion` 2/2; control negativo sale 0. |
+
+- **Build:** 0 errores; 2 warnings preexistentes (`PartidaRepository`, ajenos).
+- **Tests:** 326 → **358/358** en verde (32 nuevos en la Ronda U).
+- **Sin cambios de tablas ni columnas:** se reutiliza `SesionUsuario` y su índice
+  único `SesionUsuario_Token_key`.

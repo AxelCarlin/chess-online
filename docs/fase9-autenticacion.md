@@ -54,6 +54,13 @@ La tabla queda disponible para una futura capa de sesiones persistentes
 (revocación, `Token` único, `FechaUltimaActividad`, IP/agente) sin que esta
 fase modifique el esquema PostgreSQL para favorecer JWT.
 
+> **Actualización (Ronda U, §10 de `plan-mejoras-16-18.md`)**: esa capa de
+> sesiones ya existe, sin cambios de esquema. `Token` guarda el **jti** del JWT
+> (no el token completo); el login registra la sesión, `OnTokenValidated` exige
+> que siga activa y vigente, y se añaden `POST /logout`, `POST /logout-todo` y
+> `POST /cambiar-contrasena`. Las conexiones SignalR vivas de la sesión revocada
+> se cierran (véase `fase11-signalr.md`).
+
 ## Cambios
 
 ### Application
@@ -99,6 +106,9 @@ fase modifique el esquema PostgreSQL para favorecer JWT.
 | POST | `/api/auth/register` | no | 201 `{ usuario }` / 400 / 409 |
 | POST | `/api/auth/login` | no | 200 `{ token, expiraEn, usuario }` / 401 genérico |
 | GET | `/api/auth/me` | sí (`[Authorize]`) | 200 identidad del token / 401 |
+| POST | `/api/auth/logout` | sí | 204 (revoca la sesión del token) / 401 |
+| POST | `/api/auth/logout-todo` | sí | 204 (revoca todas las sesiones) / 401 |
+| POST | `/api/auth/cambiar-contrasena` | sí | 200 `{ token, expiraEn }` / 400 / 401 |
 
 ## Medidas de seguridad
 - Contraseña siempre hasheada (PBKDF2) por `IContrasenaHasher`; nunca en texto
@@ -113,6 +123,10 @@ fase modifique el esquema PostgreSQL para favorecer JWT.
   (`JwtBearerEvents.OnTokenValidated`, Ronda T): un usuario borrado o inactivo
   deja de valer aunque su token siga vigente; el login también rechaza cuentas
   no activas (`Estatus == 0` o `IdEstadoUsuario == 2`).
+- Revocación dirigida de sesión (Ronda U): además del estado de la cuenta,
+  `OnTokenValidated` exige que la sesión (claim jti) siga registrada y vigente;
+  `logout`, `logout-todo` y `cambiar-contrasena` la invalidan con el mismo 401.
+  La columna `Token` guarda el jti, nunca el JWT.
 - `/me` protegido; identidad del token, no del body/query.
 - Sin refresh tokens: el diseño actual no lo requiere (véase 9.6).
 
@@ -137,9 +151,7 @@ BD limpia tras la verificación (solo usuario sistema).
 - SignalR: identificación del usuario conectado a partir del JWT
   (`ICurrentUser` será la fuente de identidad también en tiempo real).
 - Matchmaking en tiempo real (sin solicitudes previas) fuera de esta fase.
-- Si más adelante se necesita revocación/auditoría de sesiones, usar
-  `SesionUsuario` con su esquema actual (9.6). La revalidación de estado por
-  petición (Ronda T) ya cubre el borrado/desactivación; queda pendiente la
-  revocación dirigida (p. ej. invalidar al cambiar contraseña) y cerrar
-  conexiones SignalR ya establecidas.
+- Revocación de sesiones: cubierta en la Ronda U (§10 de
+  `plan-mejoras-16-18.md`) reutilizando `SesionUsuario` (jti) sin cambios de
+  esquema. Quedan fuera de alcance los refresh tokens y el backplane multi-nodo.
 - Frontend/tablero siguen pendientes.

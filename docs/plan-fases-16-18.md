@@ -266,4 +266,10 @@ de la cuenta en cada petición (`OnTokenValidated`, también en el handshake de
 SignalR) y el login rechaza cuentas inactivas o borradas (commits `1b357e2`,
 `c79ea18`, `c75678b`; §9 de `plan-mejoras-16-18.md`).
 
-Sin cambios de esquema. Suite final: **326/326** verde.
+Una **Ronda U** añadió la revocación dirigida de sesiones reutilizando
+`SesionUsuario` (sin cambios de esquema): `logout`, `logout-todo` y
+`cambiar-contrasena`, la revalidación del jti en cada petición y el cierre
+forzado de conexiones SignalR vivas (commits `92c9e73`, `810a996`, `b13c54f`,
+`18735bf`; §10 de `plan-mejoras-16-18.md`).
+
+Sin cambios de esquema. Suite final: **358/358** verde.
