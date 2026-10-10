@@ -177,10 +177,10 @@ const textoResultado = computed(() => {
     <div v-else-if="error" class="panel-alerta panel-alerta--error" role="alert">
       <span class="status-dot status-dot--error" />
       <p class="label">{{ error }}</p>
-      <button class="btn btn--fantasma" type="button" @click="cargar">
+      <button class="btn btn--fantasma" style="text-decoration: none;" type="button" @click="cargar">
         {{ t('ui.reintentar') }}
       </button>
-      <RouterLink class="btn btn--fantasma" to="/historial">
+      <RouterLink class="btn btn--fantasma" style="text-decoration: none;" to="/historial">
         {{ t('replay.volver') }}
       </RouterLink>
     </div>
@@ -189,11 +189,11 @@ const textoResultado = computed(() => {
       <header class="replay-cab">
         <div>
           <div class="page-tag">{{ t('replay.etiqueta') }} · #{{ replay.codigo }}</div>
-          <h1 class="page-title">{{ t('replay.titulo') }}</h1>
+          <h1 class="page-title doto-title">{{ t('replay.titulo').toUpperCase() }}</h1>
         </div>
 
         <div class="replay-cab__meta">
-          <RouterLink class="btn btn--sm btn--fantasma mono" to="/historial">
+          <RouterLink class="btn mono" style="text-decoration: none;" to="/historial">
             {{ t('replay.volver') }}
           </RouterLink>
         </div>
@@ -222,7 +222,7 @@ const textoResultado = computed(() => {
               :title="t('replay.inicio')"
               @click="inicio"
             >
-              {{ t('replay.inicio') }}
+              [ |< ]
             </button>
 
             <button
@@ -232,7 +232,7 @@ const textoResultado = computed(() => {
               :title="t('replay.anterior')"
               @click="anterior"
             >
-              {{ t('replay.anterior') }}
+              [ < ]
             </button>
 
             <button
@@ -241,7 +241,7 @@ const textoResultado = computed(() => {
               type="button"
               @click="toggleAutoPlay"
             >
-              {{ autoPlay ? t('replay.pausar') : t('replay.reproducir') }}
+              [ AUTO ]
             </button>
 
             <button
@@ -251,7 +251,7 @@ const textoResultado = computed(() => {
               :title="t('replay.siguiente')"
               @click="siguiente"
             >
-              {{ t('replay.siguiente') }}
+              [ > ]
             </button>
 
             <button
@@ -261,7 +261,7 @@ const textoResultado = computed(() => {
               :title="t('replay.final')"
               @click="final"
             >
-              {{ t('replay.final') }}
+              [ >| ]
             </button>
 
             <button
@@ -269,7 +269,7 @@ const textoResultado = computed(() => {
               type="button"
               @click="girar"
             >
-              {{ t('partida.girar') }}
+              [ FLIP ]
             </button>
 
             <button
@@ -277,7 +277,7 @@ const textoResultado = computed(() => {
               type="button"
               @click="rotarEstilo"
             >
-              {{ t('partida.estilo', { n: conjunto + 1 }) }}
+              [ STYLE ]
             </button>
           </div>
         </section>
@@ -302,8 +302,8 @@ const textoResultado = computed(() => {
               </div>
               <div class="meta-fila">
                 <span class="label text-muted">{{ t('replay.jugadaActual', { n: indiceActual, total: secuencia.total - 1 }) }}</span>
-                <span v-if="pasoActual?.movimiento" class="mono font-bold jugada-tag">
-                  {{ pasoActual.movimiento.numero }}. {{ pasoActual.movimiento.notacion }}
+                <span v-if="pasoActual?.movimiento" class="mono font-bold" style="color: var(--t1)">
+                  {{ pasoActual.movimiento.numero }}. {{ pasoActual.movimiento.casillaOrigen.toLowerCase() }} &rarr; {{ pasoActual.movimiento.casillaDestino.toLowerCase() }}
                 </span>
                 <span v-else class="mono text-muted jugada-tag">
                   {{ t('replay.posicionInicial') }}
@@ -325,9 +325,10 @@ const textoResultado = computed(() => {
                 tabindex="0"
                 @click="irAPaso(0)"
                 @keydown.enter="irAPaso(0)"
+                style="grid-column: 1 / -1"
               >
-                <span class="text-muted">0.</span>
-                <span>{{ t('replay.posicionInicial') }}</span>
+                <span class="text-muted" style="width: 24px; display: inline-block">0.</span>
+                <span>INITIAL POSITION</span>
               </div>
 
               <div
@@ -340,9 +341,9 @@ const textoResultado = computed(() => {
                 @click="irAPaso(idx + 1)"
                 @keydown.enter="irAPaso(idx + 1)"
               >
-                <span class="text-muted">{{ mov.numero }}.</span>
-                <span class="font-bold">{{ mov.notacion }}</span>
-                <span class="text-xs text-muted">({{ mov.color === 'White' ? 'B' : 'N' }})</span>
+                <span v-if="mov.color === 'White'" class="text-muted" style="width: 24px; display: inline-block">{{ mov.numero }}.</span>
+                <span v-else style="width: 24px; display: inline-block"></span>
+                <span class="font-bold">{{ mov.casillaOrigen.toLowerCase() }} &rarr; {{ mov.casillaDestino.toLowerCase() }}</span>
               </div>
             </div>
           </div>
@@ -356,11 +357,14 @@ const textoResultado = computed(() => {
 .replay-view {
   display: flex;
   flex-direction: column;
-  gap: var(--nd-space-4);
-  max-width: 1000px;
+  gap: var(--nd-space-5);
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: var(--nd-space-5);
 }
 
 .replay-cab {
+  margin-bottom: var(--nd-space-4);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -369,22 +373,29 @@ const textoResultado = computed(() => {
 }
 
 .replay-layout {
-  display: grid;
-  grid-template-columns: minmax(320px, 520px) minmax(260px, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--nd-space-5);
-  align-items: start;
+  justify-content: center;
+  align-items: stretch;
 }
 
 @media (max-width: 768px) {
   .replay-layout {
-    grid-template-columns: 1fr;
-  }
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nd-space-5);
+  justify-content: center;
+  align-items: stretch;
+}
 }
 
 .replay-tablero-col {
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--nd-space-3);
+  gap: var(--nd-space-4);
+  width: min(90vw, 560px);
 }
 
 .boardwrap {
@@ -400,13 +411,15 @@ const textoResultado = computed(() => {
   flex-wrap: wrap;
   gap: var(--nd-space-2);
   align-items: center;
-  justify-content: center;
-  padding: var(--nd-space-2);
+  justify-content: flex-start;
+  padding: var(--nd-space-3);
   background: var(--nd-surface);
   border: 1px solid var(--nd-border);
 }
 
 .replay-panel-col {
+  flex: 1 1 340px;
+  max-width: 500px;
   display: flex;
   flex-direction: column;
   gap: var(--nd-space-4);
@@ -454,6 +467,8 @@ const textoResultado = computed(() => {
 
 .jugadas-lista {
   overflow-y: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   max-height: 360px;
   display: flex;
   flex-direction: column;
@@ -477,9 +492,9 @@ const textoResultado = computed(() => {
 }
 
 .jugada-item--activa {
-  background: rgba(215, 25, 33, 0.12);
-  border-color: var(--nd-accent);
-  color: var(--nd-accent);
+  background: var(--t1);
+  border-color: var(--t1);
+  color: var(--bg);
 }
 
 .font-bold {
@@ -496,5 +511,13 @@ const textoResultado = computed(() => {
 
 .text-xs {
   font-size: 10px;
+}
+</style>
+
+<style scoped>
+.doto-title {
+  font-family: var(--nd-font-dot);
+  font-weight: 800;
+  text-transform: uppercase;
 }
 </style>

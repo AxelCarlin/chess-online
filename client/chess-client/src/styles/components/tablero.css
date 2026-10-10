@@ -94,7 +94,7 @@
 
 .s .co {
   position: absolute;
-  font: 700 9px var(--nd-font-mono);
+  font: 700 10px var(--nd-font-mono);
   color: var(--t3);
   pointer-events: none;
 }
@@ -112,8 +112,10 @@
 .s.last::after {
   content: "";
   position: absolute;
-  inset: 0;
-  border: 1px solid var(--t2);
+  inset: 10%;
+  border: 2px solid var(--t1);
+  border-radius: 50%;
+  pointer-events: none;
 }
 
 .s.sel::after {
@@ -229,6 +231,12 @@
 
 .pc .ln {
   fill: none;
+}
+.pc.w .ln {
+  stroke: #000;
+}
+.pc.b .ln {
+  stroke: #fff;
 }
 
 /* ---------- Overlays dentro del tablero ---------- */
