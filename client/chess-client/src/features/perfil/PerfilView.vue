@@ -8,7 +8,7 @@ import PerfilCard from './componentes/PerfilCard.vue'
 import BarraSegmentos from './componentes/BarraSegmentos.vue'
 import LogroCard from './componentes/LogroCard.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const sesion = useSesionStore()
 
 const stats = ref<EstadisticasUsuario | null>(null)
@@ -44,8 +44,10 @@ const eloSub = computed(() => {
   if (stats.value.ultimaPartida) {
     try {
       const d = new Date(stats.value.ultimaPartida)
+      const loc = locale.value === 'en' ? 'en-US' : 'es-ES'
+      const prefijo = locale.value === 'en' ? 'since' : 'desde'
       partes.push(
-        `desde ${d.toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' })}`,
+        `${prefijo} ${d.toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric' })}`,
       )
     } catch { /* noop */ }
   }

@@ -7,15 +7,46 @@ const tema = useTemaStore()
 </script>
 
 <template>
-  <div class="toggle-grupo" role="group" :aria-label="t('ui.modo')">
-    <span class="toggle-grupo__lbl">{{ t('ui.modo') }}</span>
-    <button
-      type="button"
-      class="btn btn--fantasma btn--sm"
-      :aria-pressed="tema.tema === 'claro'"
-      @click="tema.alternar()"
-    >
-      {{ tema.tema === 'claro' ? t('ui.modo.claro') : t('ui.modo.oscuro') }}
-    </button>
-  </div>
+  <button
+    type="button"
+    class="pb"
+    :aria-label="t('ui.modo')"
+    :aria-pressed="tema.tema === 'claro'"
+    @click="tema.alternar()"
+  >
+    [{{ tema.tema === 'claro' ? t('ui.modo.claro') : t('ui.modo.oscuro') }}]
+  </button>
 </template>
+
+<style scoped>
+.pb {
+  font: 700 11px 'Space Mono', monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--bd2);
+  background: transparent;
+  color: var(--t1);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  flex: none;
+  min-width: max-content;
+  box-sizing: border-box;
+  transition: background 0.2s var(--fl), color 0.2s var(--fl);
+}
+
+.pb:hover {
+  background: var(--t1);
+  color: var(--bg);
+}
+
+.pb:focus-visible {
+  outline: 2px solid var(--t1);
+  outline-offset: 2px;
+}
+</style>

@@ -17,7 +17,7 @@ import type { ColorPieza } from '@/features/partida/fen'
 import type { ConjuntoPiezas } from '@/features/partida/piezas'
 import { lineasResultado, nombreColor } from '@/features/partida/resultado'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const ruta = useRoute()
 
 const idPartida = computed(() => Number(ruta.params.id))
@@ -190,8 +190,9 @@ const fechaFormateada = computed(() => {
   if (!replay.value?.fechaInicio) return '—'
   try {
     const d = new Date(replay.value.fechaInicio)
-    const fecha = d.toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' })
-    const hora = d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', hour12: false })
+    const loc = locale.value === 'en' ? 'en-US' : 'es-ES'
+    const fecha = d.toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric' })
+    const hora = d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hour12: false })
     return `${fecha} · ${hora}`
   } catch {
     return replay.value.fechaInicio

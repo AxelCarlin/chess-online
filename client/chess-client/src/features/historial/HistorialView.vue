@@ -5,7 +5,7 @@ import { useI18n } from '@/shared/i18n'
 import { obtenerHistorial } from '@/shared/bff/partida'
 import type { HistorialPartidasPaginado, ItemHistorialPartida } from '@/shared/bff/partida'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 type FiltroResultado = 'all' | 'w' | 'd' | 'l'
 
@@ -68,12 +68,13 @@ function formatearFecha(iso: string | null): string {
   if (!iso) return '—'
   try {
     const d = new Date(iso)
-    const fecha = d.toLocaleDateString('es', {
+    const loc = locale.value === 'en' ? 'en-US' : 'es-ES'
+    const fecha = d.toLocaleDateString(loc, {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
     })
-    const hora = d.toLocaleTimeString('es', {
+    const hora = d.toLocaleTimeString(loc, {
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,

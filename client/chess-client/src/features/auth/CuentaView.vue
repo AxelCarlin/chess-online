@@ -114,7 +114,7 @@ async function salirDeTodo(): Promise<void> {
 </script>
 
 <template>
-  <main class="cuenta-main">
+  <div class="cuenta-main">
     <div class="wrap">
       <h1>{{ t('cuenta.titulo') }}</h1>
 
@@ -127,7 +127,7 @@ async function salirDeTodo(): Promise<void> {
           <div class="id">
             <div class="mg">{{ mono }}</div>
             <div>
-              <b>{{ sesion.usuario?.nombre }}</b>
+              <b>{{ sesion.usuario?.nombre?.toUpperCase() }}</b>
               <span>{{ sesion.usuario?.correo }}</span>
             </div>
           </div>
@@ -312,10 +312,17 @@ async function salirDeTodo(): Promise<void> {
         </div>
       </section>
     </div>
-  </main>
+  </div>
 </template>
 
 <style scoped>
+.cuenta-main,
+.wrap {
+  display: block;
+  height: auto;
+  overflow: visible;
+}
+
 .cuenta-main {
   width: 100%;
   max-width: 992px;
@@ -326,6 +333,14 @@ async function salirDeTodo(): Promise<void> {
   max-width: 640px;
 }
 
+.wrap > section,
+.card,
+form {
+  flex: none;
+  height: auto;
+  min-height: auto;
+}
+
 h1 {
   font: 800 clamp(28px, 4vw, 40px) / 1.1 'Doto', monospace;
   letter-spacing: 0.02em;
@@ -334,7 +349,9 @@ h1 {
 }
 
 section {
+  display: block;
   margin-bottom: var(--sec, 32px);
+  height: auto;
 }
 
 .sh {
@@ -353,12 +370,15 @@ section {
   border: 1px solid var(--bd);
   border-radius: 16px;
   padding: 20px;
+  height: auto;
+  min-height: auto;
 }
 
 .id {
   display: flex;
   gap: 16px;
   align-items: center;
+  height: auto;
 }
 
 .id .mg {
@@ -536,6 +556,10 @@ svg.i {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  white-space: nowrap;
+  flex: none;
+  min-width: max-content;
+  box-sizing: border-box;
   transition: background 0.2s var(--fl), color 0.2s var(--fl);
 }
 
@@ -551,7 +575,7 @@ svg.i {
 
 .pb:disabled {
   color: var(--t3);
-  border-color: var(--bd);
+  border-color: var(--bd2);
   cursor: not-allowed;
 }
 
@@ -569,7 +593,8 @@ svg.i {
 .pb.pri:disabled {
   background: transparent;
   color: var(--t3);
-  border-color: var(--bd);
+  border: 1px solid var(--bd2);
+  cursor: not-allowed;
 }
 
 .st {
@@ -589,6 +614,7 @@ svg.i {
   gap: 20px;
   padding: 20px 0;
   border-top: 1px solid var(--bd);
+  height: auto;
 }
 
 .rowx:first-child {
@@ -598,6 +624,11 @@ svg.i {
 
 .rowx:last-child {
   padding-bottom: 0;
+}
+
+.rowx > div:first-child {
+  flex: 1;
+  min-width: 0;
 }
 
 .rowx b {
@@ -616,8 +647,10 @@ svg.i {
 .rowx .ctl {
   margin-left: auto;
   display: flex;
+  align-items: center;
   gap: 8px;
   flex: none;
+  flex-shrink: 0;
 }
 
 @media (max-width: 640px) {
