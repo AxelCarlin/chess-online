@@ -85,6 +85,26 @@ function formatearFecha(iso: string | null): string {
   }
 }
 
+/** Conteos por filtro para retroalimentación y desactivación si están en 0 */
+const conteos = computed(() => {
+  const items = datos.value?.items ?? []
+  let w = 0
+  let d = 0
+  let l = 0
+  for (const item of items) {
+    const tipo = resultadoTipo(item)
+    if (tipo === 'w') w++
+    else if (tipo === 'd') d++
+    else if (tipo === 'l') l++
+  }
+  return {
+    all: items.length,
+    w,
+    d,
+    l,
+  }
+})
+
 /** Partidas filtradas en el cliente */
 const partidasFiltradas = computed(() => {
   if (!datos.value?.items) return []
@@ -93,10 +113,18 @@ const partidasFiltradas = computed(() => {
 })
 
 const totalPartidasConteo = computed(() => partidasFiltradas.value.length)
+
+/** Conteo de partidas formateado según idioma activo */
+const conteoPartidasTexto = computed(() => {
+  const n = totalPartidasConteo.value
+  return n === 1
+    ? t('historial.conteo.singular', { n })
+    : t('historial.conteo.plural', { n })
+})
 </script>
 
 <template>
-  <main class="historial-main">
+  <div class="historial-main">
     <h1 class="historial-h1">{{ t('historial.titulo') }}</h1>
 
     <!-- Cargando -->
@@ -115,10 +143,10 @@ const totalPartidasConteo = computed(() => partidasFiltradas.value.length)
     </div>
 
     <template v-else-if="datos">
-      <!-- Encabezado de sección + Filtros -->
+      <!-- Encabezado de sección + Filtros (sin línea inferior redundante) -->
       <div class="sh">
         <h2 class="mono">
-          {{ totalPartidasConteo }} {{ totalPartidasConteo === 1 ? 'partida' : 'partidas' }}
+          {{ conteoPartidasTexto }}
         </h2>
 
         <div class="seg" role="group" aria-label="Filtrar por resultado">
@@ -127,28 +155,31 @@ const totalPartidasConteo = computed(() => partidasFiltradas.value.length)
             :aria-pressed="filtro === 'all'"
             @click="filtro = 'all'"
           >
-            {{ t('historial.filtro.todas') }}
+            {{ t('historial.filtro.todas') }} ({{ conteos.all }})
           </button>
           <button
             type="button"
             :aria-pressed="filtro === 'w'"
+            :disabled="conteos.w === 0"
             @click="filtro = 'w'"
           >
-            {{ t('historial.filtro.victorias') }}
+            {{ t('historial.filtro.victorias') }} ({{ conteos.w }})
           </button>
           <button
             type="button"
             :aria-pressed="filtro === 'd'"
+            :disabled="conteos.d === 0"
             @click="filtro = 'd'"
           >
-            {{ t('historial.filtro.tablas') }}
+            {{ t('historial.filtro.tablas') }} ({{ conteos.d }})
           </button>
           <button
             type="button"
             :aria-pressed="filtro === 'l'"
+            :disabled="conteos.l === 0"
             @click="filtro = 'l'"
           >
-            {{ t('historial.filtro.derrotas') }}
+            {{ t('historial.filtro.derrotas') }} ({{ conteos.l }})
           </button>
         </div>
       </div>
@@ -165,33 +196,37 @@ const totalPartidasConteo = computed(() => partidasFiltradas.value.length)
         <table v-else>
           <thead>
             <tr>
-              <th scope="col">{{ t('historial.codigo') }}</th>
-              <th scope="col">{{ t('historial.resultado') }}</th>
-              <th scope="col" class="h-c">{{ t('historial.color') }}</th>
-              <th scope="col">{{ t('historial.fecha') }}</th>
-              <th scope="col" class="text-right">
+              <th scope="col" class="th-code">{{ t('historial.codigo') }}</th>
+              <th scope="col" class="th-res">{{ t('historial.resultado') }}</th>
+              <th scope="col" class="th-color">{{ t('historial.color') }}</th>
+              <th scope="col" class="th-fecha">{{ t('historial.fecha') }}</th>
+              <th scope="col" class="th-accion">
                 <span class="sr">{{ t('historial.verReplay') }}</span>
               </th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="item in partidasFiltradas" :key="item.idPartida">
-              <td class="code">#{{ item.codigo }}</td>
-              <td>
+              <td class="td-code">#{{ item.codigo }}</td>
+              <td class="td-res">
                 <span class="res" :class="resultadoClase(item)">
                   {{ resultadoTexto(item) }}
                 </span>
               </td>
-              <td class="h-c">
+              <td class="td-color">
                 <span class="col-c">
-                  <i :class="item.colorDelUsuario === 'White' ? 'w' : 'b'" />
+                  <span
+                    class="color-chip"
+                    :class="item.colorDelUsuario === 'White' ? 'color-chip--blancas' : 'color-chip--negras'"
+                    aria-hidden="true"
+                  />
                   {{ item.colorDelUsuario === 'White' ? t('partida.blancas') : t('partida.negras') }}
                 </span>
               </td>
-              <td class="fecha-cell">
+              <td class="td-fecha">
                 {{ formatearFecha(item.fechaInicio) }}
               </td>
-              <td class="text-right">
+              <td class="td-accion">
                 <RouterLink
                   class="pb"
                   :to="{ name: 'replay', params: { id: item.idPartida } }"
@@ -241,7 +276,7 @@ const totalPartidasConteo = computed(() => partidasFiltradas.value.length)
         </button>
       </div>
     </template>
-  </main>
+  </div>
 </template>
 
 <style scoped>
@@ -250,8 +285,10 @@ const totalPartidasConteo = computed(() => partidasFiltradas.value.length)
   width: 100%;
   max-width: 992px;
   padding: 40px 32px 64px;
-  display: flex;
-  flex-direction: column;
+  box-sizing: border-box;
+  display: block;
+  height: auto;
+  overflow: visible;
 }
 
 .historial-h1 {
@@ -262,16 +299,16 @@ const totalPartidasConteo = computed(() => partidasFiltradas.value.length)
   color: var(--t1);
 }
 
-/* ── Encabezado de sección + Filtros ───────────────────────── */
+/* ── Encabezado de sección + Filtros (Sin línea inferior para evitar filo doble) ── */
 .sh {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  padding-bottom: 12px;
   margin-bottom: 16px;
-  border-bottom: 1px solid var(--bd);
+  border-bottom: none;
+  padding-bottom: 0;
 }
 
 .sh h2 {
@@ -282,10 +319,12 @@ const totalPartidasConteo = computed(() => partidasFiltradas.value.length)
   margin: 0;
 }
 
-/* ── Segmented Control (Filtros) ──────────────────────────── */
+/* ── Segmented Control (Sin contorno doble en contenedor) ───── */
 .seg {
   display: flex;
-  gap: 4px;
+  gap: 6px;
+  border: none;
+  padding: 0;
 }
 
 .seg button {
@@ -299,10 +338,11 @@ const totalPartidasConteo = computed(() => partidasFiltradas.value.length)
   background: transparent;
   color: var(--t2);
   cursor: pointer;
+  white-space: nowrap;
   transition: background 0.2s var(--fl), color 0.2s var(--fl), border-color 0.2s var(--fl);
 }
 
-.seg button:hover {
+.seg button:hover:not(:disabled) {
   color: var(--t1);
   border-color: var(--bd2);
 }
@@ -311,6 +351,14 @@ const totalPartidasConteo = computed(() => partidasFiltradas.value.length)
   background: var(--t1);
   color: var(--bg);
   border-color: var(--t1);
+  font-weight: 700;
+}
+
+.seg button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  border-color: var(--bd);
+  color: var(--t3);
 }
 
 .seg button:focus-visible {
@@ -324,31 +372,37 @@ const totalPartidasConteo = computed(() => partidasFiltradas.value.length)
   border-radius: 16px;
   overflow: hidden;
   background: var(--bg);
+  width: 100%;
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: auto;
+}
+
+th,
+td {
+  padding: 0 20px;
+  vertical-align: middle;
 }
 
 th {
+  height: 48px;
   text-align: left;
   font: 400 11px 'Space Mono', monospace;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--t3);
-  padding: 16px 20px 12px;
   background: var(--bg);
 }
 
 td {
   height: 64px;
-  padding: 0 20px;
   border-top: 1px solid var(--bd);
-  font: 400 13px 'Space Grotesk', sans-serif;
+  font: 400 13px/1 'Space Grotesk', sans-serif;
   color: var(--t2);
   white-space: nowrap;
-  vertical-align: middle;
 }
 
 tbody tr {
@@ -359,27 +413,49 @@ tbody tr:hover {
   background: var(--bd);
 }
 
-td.code {
-  font: 700 13px 'Space Mono', monospace;
-  letter-spacing: 0.08em;
+/* ── Anchos de columna equilibrados ───────────────────────── */
+.th-code,
+.td-code {
+  width: 15%;
+  font-family: 'Space Mono', monospace;
+  font-weight: 700;
   color: var(--t1);
 }
 
-td:last-child,
-th:last-child {
-  text-align: right;
+.th-res,
+.td-res {
+  width: 15%;
 }
 
-/* ── Badges de Resultado ───────────────────────────────────── */
+.th-color,
+.td-color {
+  width: 18%;
+}
+
+.th-fecha,
+.td-fecha {
+  width: auto;
+}
+
+.th-accion,
+.td-accion {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+  padding-right: 20px;
+}
+
+/* ── Badges de Resultado (Etiqueta distintiva tipo chip, no botón) ── */
 .res {
   display: inline-flex;
   align-items: center;
   height: 24px;
-  padding: 0 12px;
-  border-radius: 999px;
-  font: 700 10px 'Space Mono', monospace;
+  padding: 0 10px;
+  border-radius: 4px;
+  font: 700 11px 'Space Mono', monospace;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  line-height: 1;
 }
 
 .res.w {
@@ -393,36 +469,44 @@ th:last-child {
 }
 
 .res.l {
-  box-shadow: inset 0 0 0 1px var(--bd2);
-  color: var(--t1);
+  background: transparent;
+  border: 1px solid var(--bd2);
+  color: var(--t2);
 }
 
 .res.encurso {
-  box-shadow: inset 0 0 0 1px var(--t1);
+  background: transparent;
+  border: 1px solid var(--t1);
   color: var(--t1);
 }
 
-/* ── Indicador de Color ────────────────────────────────────── */
+/* ── Indicador de Color (Chip de 14px con alineación vertical exacta) ── */
 .col-c {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  line-height: 1;
+  vertical-align: middle;
 }
 
-.col-c i {
-  width: 12px;
-  height: 12px;
-  border: 1px solid var(--t1);
+.color-chip {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
   display: inline-block;
   flex: none;
+  box-sizing: border-box;
+  vertical-align: middle;
 }
 
-.col-c i.w {
+.color-chip--blancas {
   background: #ffffff;
+  border: 1px solid #ffffff;
 }
 
-.col-c i.b {
-  background: #000000;
+.color-chip--negras {
+  background: #111111;
+  border: 1px solid var(--bd2);
 }
 
 /* ── Botones Píldora (.pb) ─────────────────────────────────── */
@@ -440,7 +524,12 @@ th:last-child {
   text-decoration: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+  white-space: nowrap;
+  flex: none;
+  min-width: max-content;
+  box-sizing: border-box;
   transition: background 0.2s var(--fl), color 0.2s var(--fl);
 }
 
@@ -523,17 +612,14 @@ svg.i {
   color: var(--t3);
 }
 
-.text-right {
-  text-align: right;
-}
-
 /* ── Responsive ───────────────────────────────────────────── */
 @media (max-width: 760px) {
   .historial-main {
     padding: 24px 20px 48px;
   }
 
-  .h-c {
+  .th-color,
+  .td-color {
     display: none;
   }
 

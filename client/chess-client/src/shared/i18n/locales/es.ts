@@ -157,6 +157,8 @@ export const es = {
   'historial.filtro.tablas': 'Tablas',
   'historial.filtro.derrotas': 'Derrotas',
   'historial.sinCoincidencias': 'Ninguna partida coincide con este filtro.',
+  'historial.conteo.singular': '{n} partida',
+  'historial.conteo.plural': '{n} partidas',
 
   'replay.etiqueta': 'REPETICIÓN',
   'replay.titulo': 'repetición de partida',

@@ -156,6 +156,8 @@ export const en: Record<ClaveI18n, string> = {
   'historial.filtro.tablas': 'Draws',
   'historial.filtro.derrotas': 'Losses',
   'historial.sinCoincidencias': 'No games match this filter.',
+  'historial.conteo.singular': '{n} match',
+  'historial.conteo.plural': '{n} matches',
 
   'replay.etiqueta': 'REPLAY',
   'replay.titulo': 'game replay',
