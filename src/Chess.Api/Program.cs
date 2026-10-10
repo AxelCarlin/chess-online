@@ -75,6 +75,7 @@ builder.Services.AddSingleton<IGestorDesconexionesPartida, GestorDesconexionesPa
 // corren dentro de la misma transacción relacional).
 builder.Services.AddScoped<AbandonarPartida>();
 builder.Services.AddScoped<FinalizarPartidaPorDesconexion>();
+builder.Services.AddScoped<ForzarCierrePartida>();
 // Casos de uso de historial/replay (Fase 15)
 builder.Services.AddScoped<HistorialPartidas>();
 builder.Services.AddScoped<ObtenerDetallePartida>();

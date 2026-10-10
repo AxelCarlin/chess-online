@@ -100,3 +100,6 @@ export function obtenerReplay(
   return apiFetch<ReplayPartida>(`/partidas/${idPartida}/replay`, { signal })
 }
 
+export function forzarCierrePartida(idPartida: number): Promise<{ cerrada: boolean; idPartida: number }> {
+  return apiFetch(`/partidas/${idPartida}/force-end`, { method: 'POST' })
+}

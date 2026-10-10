@@ -11,7 +11,7 @@ import type {
   PartidaFinalizadaEvento,
   RelojAgotado,
 } from '@/shared/bff/partidaHub'
-import { obtenerReplay } from '@/shared/bff/partida'
+import { obtenerReplay, forzarCierrePartida } from '@/shared/bff/partida'
 import { reconciliarPiezas, parsearUci } from './tablero'
 import type { PiezaTablero, UltimoMovimiento } from './tablero'
 import { calcularReloj } from './reloj'
@@ -74,6 +74,7 @@ export const usePartidaStore = defineStore('partida', () => {
   const estadoConexion = ref<EstadoConexion>('desconectado')
   const cargando = ref(false)
   const abandonando = ref(false)
+  const forzando = ref(false)
   const fallo = ref<FalloPartida | null>(null)
   const aviso = ref<AvisoPartida | null>(null)
 
@@ -449,6 +450,19 @@ export const usePartidaStore = defineStore('partida', () => {
     }
   }
 
+  async function forzarCierre(): Promise<void> {
+    const id = idPartida.value
+    if (id === null || forzando.value) return
+    forzando.value = true
+    try {
+      await forzarCierrePartida(id)
+    } catch {
+      aviso.value = { tipo: 'rechazo', codigo: null, mensaje: '' }
+    } finally {
+      forzando.value = false
+    }
+  }
+
   return {
     // estado
     idPartida,
@@ -464,6 +478,7 @@ export const usePartidaStore = defineStore('partida', () => {
     estadoConexion,
     cargando,
     abandonando,
+    forzando,
     fallo,
     aviso,
     // derivados
@@ -487,6 +502,7 @@ export const usePartidaStore = defineStore('partida', () => {
     elegirPromocion,
     cancelarPromocion,
     abandonar,
+    forzarCierre,
     limpiarAviso,
   }
 })

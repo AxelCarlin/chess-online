@@ -20,6 +20,7 @@ const id = computed(() => Number(ruta.params.id))
 const conjunto = ref<ConjuntoPiezas>(1)
 const marcaFlash = ref(0)
 const confirmandoAbandono = ref(false)
+const confirmandoForzarCierre = ref(false)
 
 let intervaloReloj: ReturnType<typeof setInterval> | null = null
 let temporizadorAviso: ReturnType<typeof setTimeout> | null = null
@@ -118,6 +119,11 @@ function reintentar(): void {
 function confirmarAbandono(): void {
   confirmandoAbandono.value = false
   void store.abandonar()
+}
+
+function ejecutarForzarCierre(): void {
+  confirmandoForzarCierre.value = false
+  void store.forzarCierre()
 }
 </script>
 
@@ -229,6 +235,15 @@ function confirmarAbandono(): void {
             >
               {{ t('partida.abandonar') }}
             </button>
+            <button
+              v-if="!store.terminada"
+              class="btn btn--fantasma"
+              type="button"
+              :disabled="store.forzando"
+              @click="confirmandoForzarCierre = true"
+            >
+              {{ t('partida.forzarCierre') }}
+            </button>
           </div>
 
           <div v-if="confirmandoAbandono" class="confirmar" role="alertdialog">
@@ -246,6 +261,30 @@ function confirmarAbandono(): void {
                 class="btn btn--fantasma"
                 type="button"
                 @click="confirmandoAbandono = false"
+              >
+                {{ t('partida.abandonarNo') }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="confirmandoForzarCierre" class="confirmar" role="alertdialog">
+            <p class="mono">{{ t('partida.forzarCierreTitulo') }}</p>
+            <p class="vista__desc" style="font-size: 11px; margin-bottom: 12px; color: var(--t3)">
+              {{ t('partida.forzarCierreTip') }}
+            </p>
+            <div class="btns">
+              <button
+                class="btn btn--peligro"
+                type="button"
+                :disabled="store.forzando"
+                @click="ejecutarForzarCierre"
+              >
+                {{ t('partida.forzarCierreSi') }}
+              </button>
+              <button
+                class="btn btn--fantasma"
+                type="button"
+                @click="confirmandoForzarCierre = false"
               >
                 {{ t('partida.abandonarNo') }}
               </button>

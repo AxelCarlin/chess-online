@@ -143,6 +143,29 @@ public static class PartidasEndpoints
             });
         });
 
+        grupo.MapPost("/{id:int}/force-end", async (
+            int id,
+            ForzarCierrePartida caso,
+            CancellationToken ct) =>
+        {
+            var resultado = await caso.EjecutarAsync(new ForzarCierrePartidaCommand(id), ct);
+
+            if (resultado.IsFailure)
+            {
+                return resultado.Error!.Value.Code switch
+                {
+                    ErrorCode.PartidaNoEncontrada => Results.NotFound(new { error = resultado.Error!.Value.Message }),
+                    ErrorCode.UsuarioNoAutenticado => Results.Json(
+                        new { error = resultado.Error!.Value.Message }, statusCode: StatusCodes.Status401Unauthorized),
+                    ErrorCode.UsuarioNoParticipante => Results.Json(
+                        new { error = resultado.Error!.Value.Message }, statusCode: StatusCodes.Status403Forbidden),
+                    _ => Results.BadRequest(new { error = resultado.Error!.Value.Message }),
+                };
+            }
+
+            return Results.Ok(new { cerrada = true, idPartida = id });
+        });
+
         return app;
     }
 }
