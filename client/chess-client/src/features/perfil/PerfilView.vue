@@ -426,6 +426,20 @@ section {
   }
 }
 
+@media (max-width: 640px) {
+  .perfil-main {
+    padding: 20px 16px 32px;
+  }
+
+  .perfil-h1 {
+    margin-bottom: 20px;
+  }
+
+  .big {
+    font-size: clamp(36px, 10vw, 56px);
+  }
+}
+
 @media (max-width: 900px) and (min-width: 761px) {
   .g > .c:first-child {
     grid-column: span 12;

@@ -655,8 +655,7 @@ svg.i {
 
 @media (max-width: 640px) {
   .cuenta-main {
-    padding-left: 20px;
-    padding-right: 20px;
+    padding: 20px 16px 32px;
   }
 
   .rowx {

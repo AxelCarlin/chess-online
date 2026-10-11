@@ -240,6 +240,8 @@ function calcularSegmentos(puntuacion: number): number {
   border-radius: 16px;
   padding: 8px;
   background: var(--bg);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 table {
@@ -489,6 +491,20 @@ svg.i {
   }
 
   .pb .tx {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .ranking-main {
+    padding: 20px 16px 32px;
+  }
+
+  .ranking-h1 {
+    margin-bottom: 20px;
+  }
+
+  .bar {
     display: none;
   }
 }

@@ -184,6 +184,12 @@
   --dot-gap: 4px;
 }
 
+@media (max-width: 640px) {
+  :root {
+    --shell-top: 56px;
+  }
+}
+
 /* ===== LIGHT MODE (Manual técnico) ===== */
 [data-theme='light'] {
   --nd-black:         #F5F5F5;

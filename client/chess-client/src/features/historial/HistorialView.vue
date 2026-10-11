@@ -370,7 +370,9 @@ const conteoPartidasTexto = computed(() => {
 .box {
   border: 1px solid var(--bd);
   border-radius: 16px;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
   background: var(--bg);
   width: 100%;
 }
@@ -631,6 +633,16 @@ svg.i {
 
   .pb .tx {
     display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .historial-main {
+    padding: 20px 16px 32px;
+  }
+
+  .historial-h1 {
+    margin-bottom: 20px;
   }
 }
 </style>

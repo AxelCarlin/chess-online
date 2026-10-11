@@ -59,9 +59,25 @@
 
 /* ---------- Tablero ---------- */
 .boardwrap {
-  --bs: min(90vw, 560px);
+  --bs: min(calc(100vw - 32px), 560px);
   width: var(--bs);
   flex: none;
+}
+
+@media (max-width: 640px) {
+  .partida {
+    gap: var(--nd-space-md);
+    padding: 0 4px;
+  }
+
+  .partida__cuerpo {
+    gap: 16px;
+  }
+
+  .panel {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
 }
 
 .board {

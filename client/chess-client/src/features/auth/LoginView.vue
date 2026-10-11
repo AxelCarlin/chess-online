@@ -233,17 +233,32 @@ async function enviar(): Promise<void> {
 
 <style scoped>
 .page {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
   padding: 24px 20px;
   background: var(--bg);
   color: var(--t1);
   font-family: 'Space Grotesk', system-ui, sans-serif;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 16px 16px 24px;
+    justify-content: flex-start;
+  }
+
+  header {
+    margin-bottom: 20px !important;
+  }
 }
 
 .box {
   width: min(420px, 100%);
+  max-width: 100%;
 }
 
 .lbl {
@@ -419,7 +434,7 @@ h1 {
   background: transparent;
   color: var(--t1);
   padding: 0 16px;
-  font: 400 14px 'Space Grotesk', sans-serif;
+  font: 400 16px 'Space Grotesk', sans-serif;
   letter-spacing: 0.02em;
   transition: border-color 0.2s var(--fl);
 }

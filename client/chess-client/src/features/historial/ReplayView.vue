@@ -892,4 +892,14 @@ svg.i {
     justify-content: flex-start;
   }
 }
+
+@media (max-width: 640px) {
+  .replay-main {
+    padding: 20px 16px 32px;
+  }
+
+  .replay-h1 {
+    margin-bottom: 20px;
+  }
+}
 </style>

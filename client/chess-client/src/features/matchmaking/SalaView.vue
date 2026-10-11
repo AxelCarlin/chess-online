@@ -597,8 +597,7 @@ fieldset {
 
 @media (max-width: 640px) {
   .wrap {
-    padding-left: 20px;
-    padding-right: 20px;
+    padding: 20px 16px 32px;
   }
 
   .tc {

@@ -17,7 +17,19 @@ body {
   /* Hijos de date/select nativos en negro, no en blanco del SO. */
   color-scheme: dark;
   /* Guarda: ningún desborde horizontal puede crear scroll lateral fantasma. */
-  overflow-x: clip;
+  overflow-x: hidden;
+}
+
+/* Prevenir auto-zoom en iOS Safari cuando el usuario toca un input */
+@media (max-width: 640px) {
+  input[type='text'],
+  input[type='password'],
+  input[type='email'],
+  input[type='number'],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 /* App instalada (standalone): el pull-to-refresh no tiene chrome que lo
