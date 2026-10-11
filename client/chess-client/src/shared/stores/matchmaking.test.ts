@@ -8,13 +8,12 @@ vi.mock('@/shared/bff/matchmaking', () => ({
     tiposPartida: [{ id: 1, descripcion: 'En línea' }],
     modalidadesPartida: [{ id: 1, descripcion: 'Estándar' }],
     configuraciones: [
-      {
-        id: 248,
-        tiempoInicial: 600,
-        incremento: 0,
-        idModalidadTiempo: 1,
-        modalidadTiempo: 'Bullet',
-      },
+      // Refleja los 5 controles reales insertados en ConfiguracionPartida (2026-10-10)
+      { id: 6829, tiempoInicial: 60,  incremento: 0, idModalidadTiempo: 1, modalidadTiempo: 'Bullet' },
+      { id: 6830, tiempoInicial: 180, incremento: 0, idModalidadTiempo: 2, modalidadTiempo: 'Blitz'  },
+      { id: 6831, tiempoInicial: 180, incremento: 2, idModalidadTiempo: 2, modalidadTiempo: 'Blitz'  },
+      { id: 6832, tiempoInicial: 300, incremento: 3, idModalidadTiempo: 2, modalidadTiempo: 'Blitz'  },
+      { id: 248,  tiempoInicial: 600, incremento: 0, idModalidadTiempo: 3, modalidadTiempo: 'Rápida' },
     ],
   })),
   solicitarEmparejamiento: vi.fn(async () => ({
@@ -48,8 +47,18 @@ describe('matchmaking store', () => {
 
     expect(store.idTipoPartida).toBe(1)
     expect(store.idModalidadPartida).toBe(1)
-    expect(store.idConfiguracionPartida).toBe(248)
-    expect(store.configuracionElegida?.tiempoInicial).toBe(600)
+    // Primera configuración ahora es Bullet 1+0 (id=6829)
+    expect(store.idConfiguracionPartida).toBe(6829)
+    expect(store.configuracionElegida?.tiempoInicial).toBe(60)
+    expect(store.configuracionElegida?.modalidadTiempo).toBe('Bullet')
+  })
+
+  it('el catálogo expone las 5 configuraciones de tiempo', async () => {
+    const store = useMatchmakingStore()
+    await store.cargarCatalogos()
+
+    expect(store.configuraciones).toHaveLength(5)
+    expect(store.configuraciones.map((c) => c.tiempoInicial)).toEqual([60, 180, 180, 300, 600])
   })
 
   it('solicitar crea una solicitud pendiente', async () => {
@@ -61,6 +70,21 @@ describe('matchmaking store', () => {
     expect(s.pendiente).toBe(true)
     expect(s.solicitud?.idSolicitud).toBe(5)
     expect(bff.solicitarEmparejamiento).toHaveBeenCalledOnce()
+  })
+
+  it('solicitar envía el idConfiguracionPartida correcto', async () => {
+    const s = useMatchmakingStore()
+    await s.cargarCatalogos()
+    // Simular que el usuario eligió Rápida 10+0 (id=248)
+    s.idConfiguracionPartida = 248
+
+    await s.solicitar()
+
+    expect(bff.solicitarEmparejamiento).toHaveBeenCalledWith({
+      idTipoPartida: 1,
+      idModalidadPartida: 1,
+      idConfiguracionPartida: 248,
+    })
   })
 
   it('solicitar con 409 adopta la solicitud existente sin marcar fallo', async () => {
@@ -100,6 +124,7 @@ describe('matchmaking store', () => {
     await store.solicitar()
 
     expect(store.fallo).toEqual({ tipo: 'red' })
-    expect(store.idConfiguracionPartida).toBe(248)
+    // La selección se preserva: sigue apuntando al Bullet 1+0
+    expect(store.idConfiguracionPartida).toBe(6829)
   })
 })
