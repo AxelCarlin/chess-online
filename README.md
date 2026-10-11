@@ -52,16 +52,17 @@ El objetivo de este proyecto es ofrecer una experiencia de ajedrez multijugador 
 
 ### **Frontend**
 - **Framework:** Vue 3 (Composition API + `<script setup lang="ts">`)
+- **Arquitectura:** Screaming Architecture (`src/features/*` orientada a dominio/características)
 - **Lenguaje:** TypeScript
-- **Bundler / Dev Server:** Vite 8
+- **Bundler / Dev Server:** Vite 8 (con PWA Service Worker + Webbox)
 - **Estado Global:** Pinia
 - **Enrutamiento:** Vue Router
 - **Iconos:** Lucide Icons (`lucide-vue-next`)
-- **Pruebas Unitarias:** Vitest (61/61 tests pasados)
+- **Pruebas Unitarias:** Vitest (66/66 tests pasados)
 
 ### **Backend**
 - **Framework:** .NET 10 Web API (C# 13)
-- **Arquitectura:** Clean Architecture (Domain, Application, Infrastructure, Api)
+- **Arquitectura:** Clean Architecture en capas (`Domain`, `Application`, `Infrastructure`, `Api`)
 - **Persistencia:** Entity Framework Core 9
 - **Comunicación Realtime:** SignalR (WebSockets)
 - **Pruebas Backend:** xUnit / dotnet test (363/363 tests pasados)
