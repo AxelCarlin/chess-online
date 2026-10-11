@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" fill="#000000" />
-  <text
-    x="16"
-    y="24"
-    font-family="'Space Mono', monospace"
-    font-size="22"
-    fill="#FFFFFF"
-    text-anchor="middle"
-  >&#9822;</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#000000" rx="64"/>
+  <!-- Marco sutil Nothing -->
+  <rect x="16" y="16" width="480" height="480" rx="56" fill="none" stroke="#222222" stroke-width="4"/>
+  <!-- Caballo Nothing con ojo rojo carmesí (#D71921) -->
+  <g transform="translate(56, 56) scale(8.888)">
+    <path d="M13 35c0-9 3-13 9-18l-4-3 5-7c9 2 15 10 15 28z" fill="#FFFFFF"/>
+    <path d="M10 38h25" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+    <circle cx="25" cy="14" r="1.8" fill="#D71921"/>
+  </g>
 </svg>
