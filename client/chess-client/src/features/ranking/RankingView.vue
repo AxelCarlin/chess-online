@@ -259,11 +259,22 @@ th {
   padding: 12px 12px 8px;
 }
 
+/* ── Variables de fila ────────────────────────────────────── */
+tbody tr {
+  --c1: var(--t1);
+  --cu: var(--bd2);
+}
+
+tbody tr.me {
+  --c1: var(--bg);
+  --cu: color-mix(in srgb, var(--bg) 35%, transparent);
+}
+
 td {
   height: 64px;
   padding: 0 12px;
   font: 400 13px 'Space Grotesk', sans-serif;
-  color: var(--t1);
+  color: var(--c1);
   transition: background 0.2s var(--fl);
   vertical-align: middle;
 }
@@ -295,7 +306,6 @@ tbody tr:hover td {
 tr.me td,
 tr.me:hover td {
   background: var(--t1);
-  color: var(--bg);
 }
 
 /* ── Badge de Puesto (.rk) ────────────────────────────────── */
@@ -308,23 +318,19 @@ tr.me:hover td {
   border-radius: 999px;
   font: 700 11px 'Space Mono', monospace;
   letter-spacing: 0.04em;
-  box-shadow: inset 0 0 0 1px var(--bd2);
+  border: 1px solid var(--c1);
 }
 
 .rk.f {
   background: var(--t1);
   color: var(--bg);
-  box-shadow: none;
-}
-
-tr.me .rk {
-  box-shadow: inset 0 0 0 1px var(--bg);
+  border-color: transparent;
 }
 
 tr.me .rk.f {
   background: var(--bg);
   color: var(--t1);
-  box-shadow: none;
+  border-color: transparent;
 }
 
 /* ── Bloque Jugador ───────────────────────────────────────── */
@@ -334,10 +340,10 @@ tr.me .rk.f {
   gap: 12px;
 }
 
-.pl .mg {
+.mg {
   width: 28px;
   height: 28px;
-  border: 1px solid currentColor;
+  border: 1px solid var(--c1);
   display: grid;
   place-items: center;
   font: 800 13px 'Doto', monospace;
@@ -347,13 +353,14 @@ tr.me .rk.f {
 .pl b {
   font: 700 12px 'Space Mono', monospace;
   letter-spacing: 0.08em;
+  color: var(--c1);
 }
 
 .pl small {
   font: 400 11px 'Space Mono', monospace;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  opacity: 0.7;
+  color: var(--c1);
 }
 
 /* ── Barra de Distancia ───────────────────────────────────── */
@@ -366,22 +373,16 @@ tr.me .rk.f {
 
 .bar i {
   flex: 1;
-  background: var(--bd2);
-  opacity: 0.45;
+  background: var(--cu);
 }
 
 .bar i.on {
-  background: currentColor;
-  opacity: 1;
+  background: var(--c1);
 }
 
-tr.me .bar i {
-  background: var(--bg);
-  opacity: 0.25;
-}
-
-tr.me .bar i.on {
-  opacity: 1;
+/* ── Valor ELO ────────────────────────────────────────────── */
+.elo {
+  color: var(--c1);
 }
 
 /* ── Valor ELO ────────────────────────────────────────────── */
