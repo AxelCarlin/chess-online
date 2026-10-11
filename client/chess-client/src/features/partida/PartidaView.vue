@@ -99,6 +99,81 @@ const avisoTexto = computed(() => {
   return mensajeRechazo(aviso.codigo, aviso.mensaje)
 })
 
+const tableroRef = ref<InstanceType<typeof Tablero> | null>(null)
+const mostrarOverlayFin = ref(true)
+const tituloScramble = ref('')
+const iconosActivos = ref<Set<number>>(new Set())
+
+const IC_FIN: Record<string, number[]> = {
+  win: [10, 16, 22, 18, 14],
+  loss: [0, 6, 12, 18, 24, 4, 8, 16, 20],
+  draw: [5, 6, 7, 8, 9, 15, 16, 17, 18, 19],
+  cancel: [4, 8, 12, 16, 20],
+}
+
+const tipoFin = computed<'win' | 'loss' | 'draw' | 'cancel'>(() => {
+  if (!store.estado || !store.estado.terminada) return 'draw'
+  if (store.estado.resultado === 'Tablas') return 'draw'
+  const ganador = store.estado.resultado === 'VictoriaBlancas' ? 'w' : 'b'
+  return ganador === store.colorPropio ? 'win' : 'loss'
+})
+
+const tituloFin = computed(() => {
+  switch (tipoFin.value) {
+    case 'win':
+      return `[${t('partida.victoria')}]`
+    case 'loss':
+      return `[${t('partida.derrota')}]`
+    case 'cancel':
+      return `[${t('partida.cancelada')}]`
+    default:
+      return `[${t('partida.tablas')}]`
+  }
+})
+
+const subtituloFin = computed(() => {
+  if (!store.estado || !store.estado.terminada) return ''
+  return textoFin.value.join(' · ')
+})
+
+watch(
+  () => store.estado?.terminada,
+  (terminada) => {
+    if (terminada) {
+      mostrarOverlayFin.value = true
+      const k = tipoFin.value
+      const txt = tituloFin.value
+
+      // Efecto Nothing Scramble
+      let f = 0
+      const ch = '█▓▒░#@%&'
+      const iv = setInterval(() => {
+        f++
+        tituloScramble.value = [...txt]
+          .map((c, i) => (c === '\n' || c === ' ' || i < f * 0.9 ? c : ch[(Math.random() * ch.length) | 0]))
+          .join('')
+        if (f * 0.9 > txt.length) {
+          clearInterval(iv)
+          tituloScramble.value = txt
+        }
+      }, 45)
+
+      // Animación de la matriz 5x5
+      iconosActivos.value = new Set()
+      const puntos = IC_FIN[k] ?? []
+      puntos.forEach((n, j) => {
+        setTimeout(() => {
+          iconosActivos.value.add(n)
+        }, j * 80)
+      })
+
+      // Efecto del tablero (fuegos / caída / escaneo)
+      const casillaRey = store.piezas.find((p) => p.tipo === 'k' && p.color === store.colorPropio)?.casilla
+      tableroRef.value?.dispararFin(k, casillaRey)
+    }
+  },
+)
+
 const textoFin = computed(() => {
   if (!store.estado || !store.estado.terminada) return []
   return lineasResultado(
@@ -109,7 +184,7 @@ const textoFin = computed(() => {
 })
 
 function alternarEstilo(): void {
-  conjunto.value = conjunto.value === 1 ? 2 : 1
+  conjunto.value = ((conjunto.value % 4) + 1) as ConjuntoPiezas
 }
 
 function reintentar(): void {
@@ -172,6 +247,7 @@ function ejecutarForzarCierre(): void {
       <div class="partida__cuerpo">
         <div class="boardwrap">
           <Tablero
+            ref="tableroRef"
             :piezas="store.piezas"
             :orientacion="store.orientacion"
             :seleccion="store.seleccion"
@@ -182,11 +258,33 @@ function ejecutarForzarCierre(): void {
             :marca-flash="marcaFlash"
             @seleccionar="store.seleccionar"
           >
-            <div v-if="store.terminada" class="over on">
-              <div class="over__txt">
-                <template v-for="(linea, indice) in textoFin" :key="indice">
-                  <br v-if="indice > 0" />{{ linea }}
-                </template>
+            <!-- Overlay de Fin de Partida Nothing -->
+            <div v-if="store.terminada && mostrarOverlayFin" class="over on">
+              <div class="ov" role="status">
+                <div class="mxo" aria-hidden="true">
+                  <i
+                    v-for="idx in 25"
+                    :key="idx"
+                    :class="{
+                      on: iconosActivos.has(idx - 1),
+                      rd: tipoFin === 'loss' && iconosActivos.has(idx - 1),
+                    }"
+                  />
+                </div>
+                <div class="over__txt">{{ tituloScramble || tituloFin }}</div>
+                <div class="ovs">{{ subtituloFin }}</div>
+                <div class="btns-over">
+                  <RouterLink class="btn btn--primario" :to="{ name: 'sala' }">
+                    {{ t('partida.nuevaPartida') }}
+                  </RouterLink>
+                  <button
+                    class="btn btn--fantasma"
+                    type="button"
+                    @click="mostrarOverlayFin = false"
+                  >
+                    {{ t('partida.verTablero') }}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -243,6 +341,14 @@ function ejecutarForzarCierre(): void {
               @click="confirmandoForzarCierre = true"
             >
               {{ t('partida.forzarCierre') }}
+            </button>
+            <button
+              v-if="store.terminada && !mostrarOverlayFin"
+              class="btn btn--fantasma"
+              type="button"
+              @click="mostrarOverlayFin = true"
+            >
+              {{ t('partida.verResultado') }}
             </button>
             <RouterLink
               v-if="store.terminada"

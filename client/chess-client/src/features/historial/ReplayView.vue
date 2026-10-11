@@ -105,7 +105,7 @@ function girar(): void {
 }
 
 function rotarEstilo(): void {
-  conjunto.value = conjunto.value === 1 ? 2 : 1
+  conjunto.value = ((conjunto.value % 4) + 1) as ConjuntoPiezas
 }
 
 function autoScrollJugada(): void {
