@@ -152,16 +152,64 @@ watch(
   },
 )
 
+// ── Indicador deslizante .seg ────────────────────────────────
+const segTp = ref<HTMLElement | null>(null)
+const segMd = ref<HTMLElement | null>(null)
+const segTc = ref<HTMLElement | null>(null)
+
+function posicionarInd(sg: HTMLElement | null): void {
+  if (!sg) return
+  const label = sg.querySelector<HTMLElement>('input:checked + label')
+  const ind = sg.querySelector<HTMLElement>('.ind')
+  if (!label || !ind) return
+  ind.style.width = label.offsetWidth + 'px'
+  ind.style.height = label.offsetHeight + 'px'
+  ind.style.transform = `translate(${label.offsetLeft}px, ${label.offsetTop}px)`
+}
+
+function posicionarTodos(): void {
+  posicionarInd(segTp.value)
+  posicionarInd(segMd.value)
+  posicionarInd(segTc.value)
+}
+
+function onRadioChange(sg: HTMLElement | null): void {
+  posicionarInd(sg)
+}
+
 onMounted(async () => {
   await store.cargarCatalogos()
   await store.refrescar()
   if (store.pendiente) iniciarTemporizadores()
   const id = store.idPartidaEncontrada
   if (id !== null) irAPartida(id)
+
+  // Posicionar indicadores sin transición al inicio
+  requestAnimationFrame(() => {
+    ;[segTp.value, segMd.value, segTc.value].forEach((sg) => {
+      if (!sg) return
+      const ind = sg.querySelector<HTMLElement>('.ind')
+      if (ind) ind.style.transition = 'none'
+    })
+    posicionarTodos()
+    // Forzar reflow y restaurar transición
+    document.body.offsetWidth
+    ;[segTp.value, segMd.value, segTc.value].forEach((sg) => {
+      if (!sg) return
+      const ind = sg.querySelector<HTMLElement>('.ind')
+      if (ind) ind.style.transition = ''
+    })
+  })
+
+  window.addEventListener('resize', posicionarTodos)
+  if (document.fonts) {
+    void document.fonts.ready.then(posicionarTodos)
+  }
 })
 
 onUnmounted(() => {
   detenerTemporizadores()
+  window.removeEventListener('resize', posicionarTodos)
 })
 </script>
 
@@ -170,7 +218,7 @@ onUnmounted(() => {
     <h1>{{ t('sala.titulo') }}</h1>
     <p class="lead">{{ t('sala.descripcion') }}</p>
 
-    <!-- Sección 1: Buscar partida -->
+    <!-- Sección: Buscar partida -->
     <section aria-label="Buscar partida">
       <div class="sh">
         <h2>{{ t('sala.buscarPartida') }}</h2>
@@ -182,7 +230,8 @@ onUnmounted(() => {
             <!-- Tipo de partida -->
             <fieldset class="grpf">
               <legend class="lbl">{{ t('sala.tipo') }}</legend>
-              <div class="opts">
+              <div ref="segTp" class="seg">
+                <span class="ind" aria-hidden="true"></span>
                 <template v-for="opcion in store.tiposPartida" :key="opcion.id">
                   <input
                     :id="`tp-${opcion.id}`"
@@ -190,6 +239,7 @@ onUnmounted(() => {
                     type="radio"
                     name="tp"
                     :value="opcion.id"
+                    @change="onRadioChange(segTp)"
                   />
                   <label :for="`tp-${opcion.id}`">{{ normalizarTexto(opcion.descripcion) }}</label>
                 </template>
@@ -199,7 +249,8 @@ onUnmounted(() => {
             <!-- Modo -->
             <fieldset class="grpf">
               <legend class="lbl">{{ t('sala.modalidad') }}</legend>
-              <div class="opts">
+              <div ref="segMd" class="seg">
+                <span class="ind" aria-hidden="true"></span>
                 <template v-for="opcion in store.modalidadesPartida" :key="opcion.id">
                   <input
                     :id="`md-${opcion.id}`"
@@ -207,16 +258,18 @@ onUnmounted(() => {
                     type="radio"
                     name="md"
                     :value="opcion.id"
+                    @change="onRadioChange(segMd)"
                   />
                   <label :for="`md-${opcion.id}`">{{ normalizarTexto(opcion.descripcion) }}</label>
                 </template>
               </div>
             </fieldset>
 
-            <!-- Control de tiempo (grid 3 columnas) -->
+            <!-- Control de tiempo -->
             <fieldset class="grpf" style="margin-bottom: 0">
               <legend class="lbl">{{ t('sala.ritmo') }}</legend>
-              <div class="opts tc">
+              <div ref="segTc" class="seg t">
+                <span class="ind" aria-hidden="true"></span>
                 <template v-for="config in store.configuraciones" :key="config.id">
                   <input
                     :id="`tc-${config.id}`"
@@ -224,6 +277,7 @@ onUnmounted(() => {
                     type="radio"
                     name="tc"
                     :value="config.id"
+                    @change="onRadioChange(segTc)"
                   />
                   <label :for="`tc-${config.id}`">
                     <b>{{ formatearRitmo(config) }}</b>
@@ -237,7 +291,7 @@ onUnmounted(() => {
           <!-- Resumen de selección -->
           <div class="sum">
             <span class="lbl">{{ t('sala.seleccion') }}</span>
-            <b id="sum">{{ resumenSeleccion }}</b>
+            <b>{{ resumenSeleccion }}</b>
           </div>
 
           <!-- Estado de búsqueda / Animación matriz de puntos -->
@@ -265,7 +319,7 @@ onUnmounted(() => {
             <button
               type="button"
               class="pb"
-              style="margin-top: 8px; height: 32px;"
+              style="margin-top: 8px; height: 32px"
               @click="store.limpiar()"
             >
               {{ t('sala.reiniciar') }}
@@ -360,77 +414,98 @@ fieldset {
   margin-bottom: 8px;
 }
 
-.opts {
+/* ── Segmented control ────────────────────────────────────── */
+.seg {
+  position: relative;
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--bd2);
+  border-radius: 999px;
 }
 
-.opts input {
+.seg input {
   position: absolute;
   width: 1px;
   height: 1px;
   opacity: 0;
 }
 
-.opts label {
-  display: inline-flex;
+.seg label {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   height: 40px;
-  padding: 0 20px;
   border-radius: 999px;
-  border: 1px solid var(--bd2);
   font: 700 11px 'Space Mono', monospace;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--t2);
-  cursor: pointer;
-  transition: background 0.2s var(--fl), color 0.2s var(--fl);
-}
-
-.opts label:hover {
   color: var(--t1);
-  border-color: var(--t3);
+  cursor: pointer;
+  transition:
+    color 0.3s var(--fl),
+    background 0.2s var(--fl);
 }
 
-.opts input:checked + label {
-  background: var(--t1);
+.seg label:hover {
+  background: var(--bd);
+}
+
+.seg input:checked + label,
+.seg input:checked + label:hover {
   color: var(--bg);
-  border-color: var(--t1);
+  background: transparent;
 }
 
-.opts input:focus-visible + label {
+.seg input:focus-visible + label {
   outline: 2px solid var(--t1);
   outline-offset: 2px;
 }
 
-.tc {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+/* Indicador deslizante */
+.seg .ind {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 999px;
+  background: var(--t1);
+  z-index: 0;
+  transition:
+    transform 0.5s var(--fl),
+    width 0.5s var(--fl),
+    height 0.5s var(--fl);
 }
 
-.tc label {
-  flex-direction: column;
-  gap: 4px;
-  height: 64px;
-  border-radius: 12px;
-  padding: 0 12px;
+/* Variante tall para control de tiempo */
+.seg.t label {
+  height: 56px;
+  gap: 2px;
 }
 
-.tc label b {
+.seg.t label b {
   font: 700 16px 'Space Mono', monospace;
   letter-spacing: 0.04em;
 }
 
-.tc label small {
-  font: 400 10px 'Space Mono', monospace;
+.seg.t label small {
+  font: 400 11px 'Space Mono', monospace;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
-  opacity: 0.8;
+  color: var(--t2);
 }
 
+.seg.t input:checked + label small {
+  color: var(--bg);
+}
+
+fieldset:disabled .seg {
+  opacity: 0.55;
+}
+
+/* ── Resumen ──────────────────────────────────────────────── */
 .sum {
   display: flex;
   justify-content: space-between;
@@ -448,6 +523,7 @@ fieldset {
   color: var(--t1);
 }
 
+/* ── Estado de búsqueda ───────────────────────────────────── */
 .q {
   display: none;
   align-items: center;
@@ -485,48 +561,7 @@ fieldset {
   color: var(--t1);
 }
 
-.row {
-  display: flex;
-  gap: 12px;
-  align-items: flex-end;
-}
-
-.row .f {
-  flex: 1;
-}
-
-.row .f label {
-  display: block;
-  margin-bottom: 8px;
-}
-
-.row input {
-  width: 100%;
-  height: 40px;
-  border-radius: 999px;
-  border: 1px solid var(--bd2);
-  background: transparent;
-  color: var(--t1);
-  padding: 0 20px;
-  font: 400 14px 'Space Grotesk', sans-serif;
-  box-sizing: border-box;
-}
-
-.row input::placeholder {
-  color: var(--t3);
-  opacity: 0.5;
-}
-
-.row input:focus-visible {
-  outline: 2px solid var(--t1);
-  outline-offset: 2px;
-}
-
-.hint {
-  margin-top: 12px;
-  color: var(--t2);
-}
-
+/* ── Botones ──────────────────────────────────────────────── */
 .pb {
   font: 700 11px 'Space Mono', monospace;
   letter-spacing: 0.08em;
@@ -583,6 +618,7 @@ fieldset {
   border-color: var(--bd2);
 }
 
+/* ── Misc ─────────────────────────────────────────────────── */
 .lbl {
   font-family: 'Space Mono', monospace;
   font-size: 11px;
@@ -591,22 +627,72 @@ fieldset {
   color: var(--t3);
 }
 
+.row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.row .f {
+  flex: 1;
+}
+
+.row .f label {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.row input {
+  width: 100%;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--bd2);
+  background: transparent;
+  color: var(--t1);
+  padding: 0 20px;
+  font: 400 14px 'Space Grotesk', sans-serif;
+  box-sizing: border-box;
+}
+
+.row input::placeholder {
+  color: var(--t3);
+  opacity: 0.5;
+}
+
+.row input:focus-visible {
+  outline: 2px solid var(--t1);
+  outline-offset: 2px;
+}
+
 .form-error {
   margin-bottom: 16px;
 }
 
+/* ── Responsive ───────────────────────────────────────────── */
 @media (max-width: 640px) {
   .wrap {
     padding: 20px 16px 32px;
   }
 
-  .tc {
-    grid-template-columns: repeat(2, 1fr);
+  .seg.t {
+    flex-wrap: wrap;
+    border-radius: 28px;
+  }
+
+  .seg.t label {
+    flex: 1 1 28%;
   }
 
   .row {
     flex-direction: column;
     align-items: stretch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
   }
 }
 </style>
